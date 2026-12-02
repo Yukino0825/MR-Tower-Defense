@@ -1,4 +1,4 @@
-![Phanto Banner](./Media/PhantoTitle.png 'Phanto')
+![混合實境霓虹塔防激戰](./Media/MRTowerDefenseCover.png '混合實境霓虹塔防激戰')
 
 # Project Phanto - Presence Platform Reference App
 
