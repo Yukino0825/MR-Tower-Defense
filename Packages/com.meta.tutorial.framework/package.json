@@ -1,0 +1,8 @@
+{
+  "name": "com.meta.tutorial.framework",
+  "version": "1.0.6",
+  "displayName": "Meta Tutorial Framework",
+  "description": "Core components for creating in-editor tutorials and documentation.",
+  "hideInEditor": false,
+  "_fingerprint": "d632324d3ca8d131aec6742de06d5930b641d031"
+}
