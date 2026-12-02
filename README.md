@@ -1,34 +1,24 @@
 ![混合實境霓虹塔防激戰](./Media/MRTowerDefenseCover.png '混合實境霓虹塔防激戰')
 
-# Project Phanto - Presence Platform Reference App
+# Project Phanto — Mixed Reality Tower Defense
 
-Project Phanto is a Mixed Reality (MR) reference app that highlights the latest Presence Platform features, such as scene mesh, Scene Model, and Scene API objects.
+Project Phanto is a room-scale mixed reality wave-defense game for Meta Quest. Players use the Polterblast 3000 to drive Phanto away, then place EctoBlasters around their scanned room to protect a crystal from incoming Phantoms.
 
-This codebase serves as a reference and template for MR projects. You can test the experience by building and deploying it to your Meta Quest device.
+The game uses the Meta Presence Platform, including Scene API and Scene Model data for room-aware gameplay. The repository also includes example scenes for features such as mesh navigation, depth occlusion, semantic scene queries, and haptics.
 
 ## Project Description
 
-This project showcases scene mesh functionality, Scene Model integration, Scene API objects, haptic feedback, and mixed reality navigation systems.
-
-Built using the [Unity engine](https://unity.com/) with Unity 6 or higher, it includes haptic assets designed with [Haptics Studio](https://developers.meta.com/horizon/documentation/unity/haptics-studio/) and integrated using the [Haptics SDK for Unity](https://developers.meta.com/horizon/documentation/unity/unity-haptics-sdk/).
+Gameplay alternates between Phanto and Phantom waves. During Phantom waves, players position EctoBlasters with their controllers and defend the crystal. The room scan and spatial data permission are required for the room-aware experience.
 
 ## How to Run the Project in Unity
 
-1. Use *Unity 6* or higher.
-2. Load a [Main Scene](./Documentation/MainScenes.md) or [Example Scene](./Documentation/ExampleScenes.md).
-3. Choose one of three running options:
-    - **Quest 3**: Build, deploy, and run the game on your headset.
-    - **Oculus Link** (Windows only):
-        <details>
-          <summary><b>Oculus Link</b></summary>
-
-        - Open the Oculus app and run Oculus Link from the headset.
-        - Select **Scene Api** as the **Scene Data Source** in SceneDataLoaderSettings.asset.
-        - With the headset on, navigate to Unity and press "Play".
-        - **Note**: Scene mesh and room elements will show up in Link. You can only trigger room scan from within the headset.
-        </details>
-
-    - **Static Mesh**: Select **Static Mesh Data** as the **Scene Data Source** for development without Scene Model on headset.
+1. Open the project with **Unity 6000.6.5f1**.
+2. Open `Assets/Phanto/Scenes/LobbyScene.unity`.
+3. Complete **Space Setup** and grant **Spatial Data** permission when prompted. The room scan and permission are required for room-aware gameplay.
+4. Run the experience using one of these options:
+    - **Meta Quest headset**: Build, deploy, and run the game on your device.
+    - **Oculus Link** (Windows only): Start Oculus Link from the headset, select **Scene Api** as the **Scene Data Source** in `SceneDataLoaderSettings.asset`, then press **Play** in Unity. Start a room scan from the headset.
+    - **Static Mesh**: Select **Static Mesh Data** as the **Scene Data Source** to develop without live Scene Model data.
 
 ## Dependencies
 
@@ -61,7 +51,7 @@ git lfs install
 Then, clone this repository using the "Code" button above or this command:
 
 ```sh
-git clone https://github.com/oculus-samples/Unity-Phanto
+git clone https://github.com/115-1-ARVRMR/group-02-mr-tower-defense.git
 ```
 
 ## Documentation
