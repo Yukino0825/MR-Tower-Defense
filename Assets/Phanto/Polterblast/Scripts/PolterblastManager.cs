@@ -29,14 +29,16 @@ public class PolterblastManager : MonoBehaviour
         }
         else if (GameplaySettingsManager.Instance.WavesAvailable)
         {
-            // Polterblast visibility is dependant on the game current wave
+            // Keep Polterblast equipped on the right hand throughout every wave.
+            _isVisible = true;
+            Polterblast.SetActive(true);
             GameplaySettingsManager.Instance.OnNewWave.AddListener(OnNewWave);
         }
     }
 
     private void OnNewWave(GameplaySettings.WaveSettings newWaveSettings)
     {
-        _isVisible = newWaveSettings.phantoSetting.isEnabled;
+        _isVisible = true;
         Polterblast.SetActive(_isVisible);
     }
 

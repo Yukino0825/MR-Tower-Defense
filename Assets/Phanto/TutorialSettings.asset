@@ -102,7 +102,7 @@ MonoBehaviour:
       SpawnPoints: 3
       AttackDelay: 0.2
       RangedAttackDelay: 0.2
-      blasterHands: 2
+      blasterHands: 0
   - winCondition: 0
     guiSettings:
       isEnabled: 0

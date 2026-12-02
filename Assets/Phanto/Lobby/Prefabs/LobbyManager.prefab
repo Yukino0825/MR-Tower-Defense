@@ -792,6 +792,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: -261.2
       objectReference: {fileID: 0}
+    - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 180
+      objectReference: {fileID: 0}
     - target: {fileID: 2614883314185477925, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_Sprite
       value: 
@@ -1008,6 +1012,10 @@ PrefabInstance:
     - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: -261.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 180
       objectReference: {fileID: 0}
     - target: {fileID: 2614883314185477925, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_Sprite
@@ -1406,6 +1414,10 @@ PrefabInstance:
     - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: -261.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 180
       objectReference: {fileID: 0}
     - target: {fileID: 2614883314185477925, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_Sprite

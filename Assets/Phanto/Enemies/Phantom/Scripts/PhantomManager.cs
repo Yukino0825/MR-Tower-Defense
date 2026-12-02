@@ -102,6 +102,7 @@ namespace Phantom
         protected readonly Queue<OriginCrystal> _originCrystals = new Queue<OriginCrystal>();
 
         public IReadOnlyCollection<PhantomController> ActivePhantoms => _activePhantoms;
+        public Phanto.Phanto Phanto => phanto;
         public int MaxPhantoms => _spawnCount;
 
         public GameplaySettings.WinCondition WinCondition { get; protected set; } =

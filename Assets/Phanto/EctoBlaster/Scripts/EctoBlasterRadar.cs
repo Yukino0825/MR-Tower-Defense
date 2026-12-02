@@ -80,33 +80,55 @@ namespace Phantom.EctoBlaster.Scripts
 
             while (true)
             {
-                //Locate and update targets
-                _targets = PhantomManager.Instance.ActivePhantoms;
-                if (_targets.Count == 0) yield return new WaitForSeconds(scanTime);
+                // Track both enemy types: Phantoms and Phanto.
+                var targetFound = TryFindTarget(PhantomManager.Instance, out var targetPosition) &&
+                                  Vector3.Distance(baseTransform.position, targetPosition) < BlastRadius;
 
-                //Find best target and check range
-                var target = FindTarget(_targets);
-                var targetFound = target != null &&
-                                  Vector3.Distance(baseTransform.position, target.HeadPosition) < BlastRadius;
-
-                //Ecto blaster if a target was found and start rotation
+                // Activate the Ecto stream when any enemy is inside its range.
                 _blasterTrigger.AutomaticEnabled = targetFound;
                 if (targetFound)
-                    yield return StartCoroutine(RotateToDirection(target.HeadPosition,
-                        rotationSpeed));
+                    yield return StartCoroutine(RotateToDirection(targetPosition, rotationSpeed));
 
                 yield return new WaitForSeconds(scanTime);
             }
         }
 
-        /// <summary>
-        ///     Locates the desired target, in this case, by distance
-        /// </summary>
-        /// <param name="targetTransforms">List of target transforms</param>
-        /// <returns></returns>
-        private T FindTarget<T>(IEnumerable<T> targets) where T : MonoBehaviour
+        private bool TryFindTarget(PhantomManager manager, out Vector3 targetPosition)
         {
-            return FindClosestObject(targets, baseTransform.position);
+            targetPosition = default;
+            if (manager == null) return false;
+
+            var foundTarget = false;
+            var closestDistanceSquared = float.MaxValue;
+            var origin = baseTransform.position;
+
+            _targets = manager.ActivePhantoms;
+            foreach (var phantom in _targets)
+            {
+                if (phantom == null || !phantom.isActiveAndEnabled) continue;
+                ConsiderTarget(phantom.HeadPosition, origin, ref foundTarget, ref closestDistanceSquared,
+                    ref targetPosition);
+            }
+
+            var phanto = manager.Phanto;
+            if (phanto != null && phanto.isActiveAndEnabled)
+            {
+                ConsiderTarget(phanto.transform.position, origin, ref foundTarget, ref closestDistanceSquared,
+                    ref targetPosition);
+            }
+
+            return foundTarget;
+        }
+
+        private static void ConsiderTarget(Vector3 candidate, Vector3 origin, ref bool foundTarget,
+            ref float closestDistanceSquared, ref Vector3 targetPosition)
+        {
+            var distanceSquared = (candidate - origin).sqrMagnitude;
+            if (distanceSquared >= closestDistanceSquared) return;
+
+            foundTarget = true;
+            closestDistanceSquared = distanceSquared;
+            targetPosition = candidate;
         }
 
         /// <summary>
@@ -145,29 +167,5 @@ namespace Phantom.EctoBlaster.Scripts
             yawTransform.rotation = finalYawRotation;
         }
 
-        /// <summary>
-        ///     Finds the closest transform to desired target position
-        /// </summary>
-        /// <param name="phantoms">a collection of phantoms</param>
-        /// <param name="targetPosition">Vector3 of the position to compare to</param>
-        /// <returns></returns>
-        private static T FindClosestObject<T>(IEnumerable<T> phantoms, Vector3 targetPosition) where T : MonoBehaviour
-        {
-            T closestObject = null;
-            var closestDistance = float.MaxValue;
-
-            foreach (var obj in phantoms)
-            {
-                var tform = obj.transform;
-                var distance = Vector3.Distance(tform.position, targetPosition);
-
-                if (!(distance < closestDistance)) continue;
-
-                closestObject = obj;
-                closestDistance = distance;
-            }
-
-            return closestObject;
-        }
     }
 }

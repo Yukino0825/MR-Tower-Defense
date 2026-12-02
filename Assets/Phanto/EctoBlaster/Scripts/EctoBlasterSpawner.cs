@@ -106,9 +106,9 @@ namespace Phantom.EctoBlaster.Scripts
 
             if (GameplaySettingsManager.Instance.WavesAvailable)
             {
-                // Blaster visibility is dependant on the game current wave
+                // Keep the configured hand's blaster available throughout every wave.
                 GameplaySettingsManager.Instance.OnNewWave.AddListener(OnNewWave);
-                ToggleVisibility(false);
+                ToggleVisibility(GetCorrectHand());
             }
             else
             {
@@ -134,8 +134,7 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void OnNewWave(GameplaySettings.WaveSettings newWaveSettings)
         {
-            var isOnCorrectHand = GetCorrectHand();
-            ToggleVisibility(newWaveSettings.phantomSetting.isEnabled && isOnCorrectHand);
+            ToggleVisibility(GetCorrectHand());
         }
 
         /// <summary>

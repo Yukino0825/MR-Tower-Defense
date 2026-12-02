@@ -22,6 +22,15 @@ public class TutorialManager : MonoBehaviour
     public const KeyCode ACTION_KEY = KeyCode.Alpha1;
     private const KeyCode ACTION2_KEY = KeyCode.Alpha2;
 
+    private static readonly OVRInput.RawButton[] touchContinueButtons =
+    {
+        OVRInput.RawButton.A, OVRInput.RawButton.B, OVRInput.RawButton.X, OVRInput.RawButton.Y,
+        OVRInput.RawButton.LIndexTrigger, OVRInput.RawButton.RIndexTrigger,
+        OVRInput.RawButton.LHandTrigger, OVRInput.RawButton.RHandTrigger,
+        OVRInput.RawButton.LThumbstick, OVRInput.RawButton.RThumbstick,
+        OVRInput.RawButton.Start
+    };
+
     private const string WINDOW_CLOSE_CLIP = "WindowClose";
     private const string PLAYERPREF_TURORIAL_KEY = "Tutorial";
     private const string GAME_SCENE_NAME = "GameScene";
@@ -66,7 +75,6 @@ public class TutorialManager : MonoBehaviour
     private int currentPage = -1;
     private int currentTries;
     private bool isCompleted;
-    private bool pressed = true;
 
     private Transform head;
 
@@ -114,36 +122,26 @@ public class TutorialManager : MonoBehaviour
                 // Regular tutorial page
                 if (page.pageUI.GetComponent<TutorialContinueButton>().GetButtonActive())
                 {
-                    if (OVRInput.GetDown(page.actionButton) || Input.GetKeyDown(ACTION_KEY))
-                    {
-                        if (!pressed)
-                        {
-                            PlayHaptic(WINDOW_CLOSE_CLIP, page.actionButton);
-
-                            if (page.pageUI.activeSelf) page.pageUI.SetActive(false);
-                            currentTries++;
-                            // Debug ----
-                            if (showDebug) completeDebugModal.text = currentTries.ToString();
-                            // ----------
-                            if (currentTries > page.completeTries)
-                            {
-                                pressed = true;
-                                SetNextTutorial();
-                            }
-                        }
-                    }
-                    else if (pressed)
-                    {
-                        pressed = false;
-                    }
-
-                    // Only for Complete Modal 00
-                    if ((OVRInput.GetDown(page.actionButton2) || Input.GetKeyDown(ACTION2_KEY)) && isCompleted)
+                    if (isCompleted && (OVRInput.GetDown(page.actionButton2) || LegacyKeyDown(ACTION2_KEY)))
                     {
                         PlayHaptic(WINDOW_CLOSE_CLIP, page.actionButton2);
-
-                        pressed = true;
                         OnTutorialComplete();
+                        return;
+                    }
+
+                    var pressedButton = OVRInput.GetDown(page.actionButton)
+                        ? page.actionButton
+                        : GetPressedTouchButton();
+                    if (pressedButton != OVRInput.RawButton.None || LegacyKeyDown(ACTION_KEY))
+                    {
+                        if (pressedButton != OVRInput.RawButton.None) PlayHaptic(WINDOW_CLOSE_CLIP, pressedButton);
+                        currentTries++;
+                        if (showDebug && completeDebugModal) completeDebugModal.text = currentTries.ToString();
+
+                        if (currentTries > page.completeTries)
+                        {
+                            SetNextTutorial();
+                        }
                     }
                 }
             }
@@ -198,7 +196,6 @@ public class TutorialManager : MonoBehaviour
     private void CleanTutorial()
     {
         currentPage = -1;
-        pressed = true;
         foreach (var page in tutorialPages)
             if (page.pageUI != null)
             {
@@ -278,6 +275,29 @@ public class TutorialManager : MonoBehaviour
         return false;
     }
 
+    private static OVRInput.RawButton GetPressedTouchButton()
+    {
+        // Check each button separately so another held button cannot mask a new press.
+        foreach (var button in touchContinueButtons)
+        {
+            if (OVRInput.GetDown(button, OVRInput.Controller.Touch))
+            {
+                return button;
+            }
+        }
+
+        return OVRInput.RawButton.None;
+    }
+
+    private static bool LegacyKeyDown(KeyCode key)
+    {
+#if ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetKeyDown(key);
+#else
+        return false;
+#endif
+    }
+
     private IEnumerator SetTutorialDelayed(float waitTime)
     {
         yield return new WaitForSeconds(waitTime);
@@ -313,7 +333,7 @@ public class TutorialManager : MonoBehaviour
 
     private void PlayHaptic(string clip, OVRInput.RawButton button)
     {
-        if (uiHaptics.TryGetPlayer(clip, out var player))
+        if (uiHaptics != null && uiHaptics.TryGetPlayer(clip, out var player))
         {
             var controller = Controller.Right;
 
