@@ -1,43 +1,43 @@
-# Key Components
+# 主要元件
 
-The game demonstrates our recommended best practices when using the new scene mesh feature and updated Scene API.
+本遊戲示範場景網格功能與新版 Scene API 的建議使用方式。
 
-## The Scene Mesh
+## 場景網格
 
-The [scene mesh](https://developers.meta.com/horizon/documentation/unity/scene-best-practices/#using-the-scene-mesh) is a low-fidelity, high-coverage artifact that defines the boundary between free and occupied space in a room. It is automatically generated during the Space Setup experience and can be queried via the Scene API.
+[場景網格](https://developers.meta.com/horizon/documentation/unity/scene-best-practices/#using-the-scene-mesh)是低精細度但涵蓋範圍廣的場景資料，用來界定房間中的可通行空間與被佔用空間。它會在 Space Setup 期間自動建立，並可透過 Scene API 查詢。
 
-Access the scene mesh in the project using **OVRSceneManager**. Each sample scene creates an **OVRSceneManager** component to automatically load the mesh and room elements captured during the space setup flow. The scene mesh is represented as a standard Unity mesh, which can include a collider and respond to ray casts. In the project, the scene mesh is assigned the **GlobalMesh** layer mask.
+在本專案中，透過 **OVRSceneManager** 存取場景網格。每個範例場景都會建立 **OVRSceneManager** 元件，自動載入網格以及 Space Setup 時擷取的房間元素。場景網格以標準 Unity 網格表示，可包含碰撞器並回應射線投射。本專案將場景網格指定至 **GlobalMesh** Layer Mask。
 
-For more information on getting started with the scene mesh, visit the [Meta Quest Developer Portal](https://developers.meta.com/horizon/design/haptics-overview/#meta-quest-platform-and-haptic-hardware-considerations).
+若要進一步了解場景網格，請參閱 [Meta Quest 開發者入口網站](https://developers.meta.com/horizon/design/haptics-overview/#meta-quest-platform-and-haptic-hardware-considerations)。
 
-## The Ectofluid (Ghostly Goo)
+## Ectofluid（幽靈黏液）
 
-![Goo GIF](../Media/Goo.gif 'Goo')
+![黏液動畫](../Media/Goo.gif '黏液')
 
-Ectofluid is a ghostly goo created by Phanto and their Phantoms. Beware: if your room becomes too covered with goo, you lose the game.
+Ectofluid 是 Phanto 和 Phantom 產生的幽靈黏液。請小心：房間裡的黏液覆蓋範圍過大時，遊戲就會失敗。
 
-This element shows how to place virtual content onto the physical environment represented by the scene mesh. Content can attach anywhere within the room reconstruction, adjusting to the real physical environment.
+此元件示範如何將虛擬內容放置在場景網格所表示的實際環境中。內容可附著在房間重建出的任意位置，並依據實際空間調整。
 
-## The Polterblast 3000
+## Polterblast 3000
 
-![Polterblast image](../Media/Hose.png 'Hose')
+![Polterblast 示意圖](../Media/Hose.png '軟管')
 
-This element uses the scene mesh as a physics component, allowing fluid to collide with the mesh and create a splashing effect. We recommend using particles with fast collisions for a more immersive experience.
+此元件使用場景網格處理物理碰撞，讓液體碰撞網格並產生飛濺效果。為了讓體驗更逼真，建議使用快速碰撞的粒子。
 
-- Use the Polterblast 3000 to throw Ectofluid and clean the ghostly goo from your room.
-- Press the Right Trigger to throw Ectofluid.
+- 使用 Polterblast 3000 噴射 Ectofluid，清除房間裡的幽靈黏液。
+- 按下右側扳機噴射 Ectofluid。
 
-## Phanto and the Phantoms
+## Phanto 與 Phantom
 
-![Phanto and Phantoms image](../Media/PhantoPhantoms.png 'Phanto and Phantoms')
+![Phanto 與 Phantom](../Media/PhantoPhantoms.png 'Phanto 與 Phantom')
 
-Watch out! Phantoms are appearing in your room. Use the Polterblast 3000 (RT) and the Ecto Blaster (LT) to defeat them.
+注意！Phantom 正在你的房間裡出現。使用 Polterblast 3000（右側扳機）和 Ecto Blaster（左側扳機）擊退牠們。
 
-- Phanto is an air-navigated NPC that uses the scene mesh as a sensor to find available places to navigate and spawn virtual elements (Ectofluid).
-- Phantoms are small, ground-navigated NPCs that use the scene mesh and room capture data (chairs, couch, desk, windows, etc.) to navigate, jump to targeted places, and spawn content (Ectofluid).
+- Phanto 是可在空中導航的 NPC，會利用場景網格尋找可移動的位置，並在房間中生成虛擬物件（Ectofluid）。
+- Phantom 是可在地面移動的小型 NPC，會利用場景網格與房間擷取資料（例如椅子、沙發、桌子和窗戶）導航、跳往目標位置並生成 Ectofluid。
 
 ## Ecto Blaster
 
-![Blaster image](../Media/Blaster.png 'Blaster')
+![Blaster 示意圖](../Media/Blaster.png 'Blaster')
 
-The Ecto Blaster allows you to defeat Phantoms. Place it in your room, and it will target and throw Ectofluid at them. To place the Ecto Blaster, point to any location in your room and press the Left Trigger. This element demonstrates tracing and ray casting against the environment, using the scene mesh as a ray cast layer. This allows users to create and place virtual content in mixed reality that responds to the scene.
+Ecto Blaster 可用來擊退 Phantom。將它部署在房間中後，便會自動鎖定 Phantom 並向牠們發射 Ectofluid。若要部署 Ecto Blaster，請指向房間中的位置並按下左側扳機。此元件示範如何對環境進行追蹤與射線投射，並使用場景網格作為射線投射圖層，讓使用者能在混合實境中放置會依照實際場景互動的虛擬內容。

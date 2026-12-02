@@ -1,15 +1,15 @@
-# Design Flow
+# 設計流程
 
-The following diagrams represent the game's main user flow.
+以下流程圖呈現遊戲的主要使用流程。
 
-## Setup Design
+## 開始遊戲前的設定
 
-Before starting the game, the setup flow will verify that the user has:
+開始遊戲前，設定流程會確認使用者已完成下列事項：
 
-- Completed **Space Setup** and has a Scene Model
-- Granted **Spatial Data** permission ([implementation instructions](https://developers.meta.com/horizon/documentation/unity/unity-spatial-data-perm/))
+- 完成 **Space Setup** 並建立 Scene Model
+- 授予 **Spatial Data** 權限（請參閱[設定說明](https://developers.meta.com/horizon/documentation/unity/unity-spatial-data-perm/)）
 
-Without these two requirements, the application can't function. Therefore, the user will only be able to advance to the next scene after complying with these requirements.
+應用程式必須具備上述兩項條件才能運作。因此，使用者完成設定前無法進入下一個場景。
 
 ```mermaid
 graph TD;
@@ -19,18 +19,18 @@ graph TD;
     Permission-->Lobby;
 ```
 
-When permission is denied, or if no Scene Model is present, the user will be presented with prompts that allow them to rescan their room and grant permissions.
+如果使用者拒絕權限，或尚未建立 Scene Model，系統會顯示提示，讓使用者重新掃描房間並授予權限。
 
-|                      Missing scene prompt                       |                           Permission prompt                           |
-| :-------------------------------------------------------------: | :-------------------------------------------------------------------: |
-| ![RescanScene](../Media/NoSceneModel.png 'Missing scene prompt') | ![PermissionPrompt](../Media/PermissionPrompt.png 'Permission Prompt') |
+| 找不到場景提示 | 權限提示 |
+| :---: | :---: |
+| ![重新掃描場景](../Media/NoSceneModel.png '找不到場景提示') | ![權限提示](../Media/PermissionPrompt.png '權限提示') |
 
-## Gameplay Design
+## 遊戲流程
 
-The following diagram shows the high-level states for the player after they have fulfilled the requirements above. When launching the game for the first time, the player will go through a tutorial. Afterward, the tutorial can be skipped. During gameplay, the player will go through several waves:
+下方流程圖呈現使用者完成上述設定後的主要遊戲狀態。首次啟動遊戲時，玩家會先進入教學；之後可以略過教學。遊戲包含多個波次：
 
-1. **Phanto Wave** - requires the player to spray Phanto using the Polterblast 3000 while keeping goo levels low.
-2. **Phantom Wave** - requires the player to protect the green crystal by placing the EctoBlaster in strategic locations using both controllers.
+1. **Phanto 波次**：玩家使用 Polterblast 3000 噴射 Phanto，同時控制黏液量。
+2. **Phantom 波次**：玩家使用兩個控制器將 EctoBlaster 部署在合適的位置，保護綠色水晶。
 
 ```mermaid
 graph TD;
@@ -45,9 +45,9 @@ graph TD;
     Lose-->Game;
 ```
 
-## Developer Examples
+## 開發範例
 
-These example scenes are available for developers. They showcase best practices with each of the Presence Platform components.
+以下範例場景示範各項 Presence Platform 元件的建議使用方式。
 
 ```mermaid
 graph TD;
