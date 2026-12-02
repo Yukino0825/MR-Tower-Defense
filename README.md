@@ -64,6 +64,7 @@ git clone https://github.com/115-1-ARVRMR/group-02-mr-tower-defense.git
 - [主要場景](./Documentation/MainScenes.md)
 - [範例場景](./Documentation/ExampleScenes.md)
 - [主要元件](./Documentation/KeyComponents.md)
+- [Sprint 看板](./Documentation/SprintBoard.md)
 
 <a id="device-compatibility"></a>
 ## 裝置相容性
