@@ -13,6 +13,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Assertions;
+using TMPro;
+using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 using Random = UnityEngine.Random;
 using static NavMeshConstants;
@@ -73,6 +75,10 @@ namespace Phantom
         [SerializeField] private OriginCrystal originCrystalPrefab;
 
         [SerializeField] protected GameplaySettingsManager settingsManager;
+
+        [Header("Game start countdown")]
+        [SerializeField, Min(0f)] private float countdownDuration = 30f;
+        [SerializeField] private TMP_FontAsset countdownFont;
 
         protected readonly HashSet<PhantomController> _activePhantoms = new();
 
@@ -152,7 +158,12 @@ namespace Phantom
         private IEnumerator Start()
         {
             yield return new WaitUntil(() => GameplaySettingsManager.Instance != null);
-            Init();
+            // A fresh GameScene runs this once, regardless of which flow loaded it.
+            var isFormalGame = gameObject.scene.name == "GameScene";
+            if (!isFormalGame)
+            {
+                Init();
+            }
 
             if (phanto != null)
             {
@@ -165,6 +176,27 @@ namespace Phantom
                 _navMeshGenerator = FindFirstObjectByType<NavMeshGenerator>();
             }
 
+            if (!isFormalGame)
+            {
+                InitializePhantomPool();
+            }
+
+            while (!_sceneReady || _sceneRoom == null) yield return null;
+
+            if (isFormalGame)
+            {
+                yield return StartCoroutine(ShowStartCountdown());
+                Init();
+                InitializePhantomPool();
+            }
+
+            _started = true;
+            Debug.Log("[PhantomManager] Combat and wave system started.");
+            OnWaveAdvance();
+        }
+
+        private void InitializePhantomPool()
+        {
             for (var i = 0; i < _spawnCount; i++)
             {
                 var phantom = Instantiate(phantomPrefab, Vector3.zero,
@@ -173,11 +205,79 @@ namespace Phantom
                 _phantoms.Add(phantom);
                 ReturnToPool(phantom);
             }
+        }
 
-            while (!_sceneReady || _sceneRoom == null) yield return null;
+        private IEnumerator ShowStartCountdown()
+        {
+            Debug.Log($"[PhantomManager] Game start countdown started ({countdownDuration:0.#} seconds).");
 
-            _started = true;
-            OnWaveAdvance();
+            var head = CameraRig.Instance.CenterEyeAnchor;
+            var canvasObject = new GameObject("GameStartCountdownCanvas",
+                typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvasObject.transform.SetParent(head, false);
+            canvasObject.transform.localPosition = new Vector3(0f, 0f, 1.2f);
+            canvasObject.transform.localRotation = Quaternion.identity;
+            canvasObject.transform.localScale = Vector3.one * 0.001f;
+
+            var canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var canvasRect = canvasObject.GetComponent<RectTransform>();
+            canvasRect.sizeDelta = new Vector2(1600f, 320f);
+
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.dynamicPixelsPerUnit = 10f;
+
+            var panelObject = new GameObject("CountdownPanel",
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            panelObject.transform.SetParent(canvasObject.transform, false);
+            var panelRect = panelObject.GetComponent<RectTransform>();
+            panelRect.anchorMin = Vector2.zero;
+            panelRect.anchorMax = Vector2.one;
+            panelRect.offsetMin = Vector2.zero;
+            panelRect.offsetMax = Vector2.zero;
+            panelObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.78f);
+
+            var textObject = new GameObject("CountdownText",
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            textObject.transform.SetParent(panelObject.transform, false);
+            var textRect = textObject.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(24f, 12f);
+            textRect.offsetMax = new Vector2(-24f, -12f);
+
+            var countdownText = textObject.GetComponent<TextMeshProUGUI>();
+            var resolvedFont = countdownFont != null
+                ? countdownFont
+                : FindAnyObjectByType<TMP_Text>()?.font;
+            if (resolvedFont != null)
+            {
+                countdownText.font = resolvedFont;
+            }
+            countdownText.fontSize = 88f;
+            countdownText.alignment = TextAlignmentOptions.Center;
+            countdownText.color = Color.white;
+            countdownText.enableAutoSizing = true;
+            countdownText.fontSizeMin = 48f;
+            countdownText.fontSizeMax = 88f;
+
+            var remaining = Mathf.Max(0f, countdownDuration);
+            var lastDisplayedSecond = -1;
+            while (remaining > 0f)
+            {
+                var seconds = Mathf.CeilToInt(remaining);
+                if (seconds != lastDisplayedSecond)
+                {
+                    countdownText.text = $"遊戲倒數：{seconds} 秒";
+                    lastDisplayedSecond = seconds;
+                }
+
+                remaining -= Time.deltaTime;
+                yield return null;
+            }
+
+            Debug.Log("[PhantomManager] Game start countdown finished.");
+            Destroy(canvasObject);
         }
 
         protected virtual void OnEnable()
@@ -234,6 +334,8 @@ namespace Phantom
         [ContextMenu("TestAdvanceWave")]
         public void TestAdvanceWave()
         {
+            if (!_started && gameObject.scene.name == "GameScene") return;
+
             settingsManager.AdvanceWave();
         }
 #endif
@@ -298,6 +400,8 @@ namespace Phantom
         /// </summary>
         protected virtual void OnWaveAdvance()
         {
+            if (!_started) return;
+
             Debug.Log($"[{nameof(PhantomManager)}] [{nameof(OnWaveAdvance)}]");
 
             if (_waveChangeManager != null) _waveChangeManager.ManagePhantoBetweenWave(phanto.gameObject, _started);

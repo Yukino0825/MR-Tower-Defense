@@ -7,6 +7,7 @@ using PhantoUtils;
 using PhantoUtils.VR;
 using UnityEngine;
 using UnityEngine.Android;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Manages the state of the Lobby UI
@@ -38,6 +39,7 @@ public class LobbyManager : MonoBehaviour
 
     private bool _permissionGranted = false;
     private bool _sceneReady = false;
+    private bool _sceneTransitionRequested;
 
     private void Awake()
     {
@@ -100,10 +102,26 @@ public class LobbyManager : MonoBehaviour
 
             if (_sceneLoader == null) _sceneLoader = GameSceneLoaderReference.GetComponent<SceneLoader>();
 
-            if (OVRInput.GetDown(StartGameButton) || Input.GetKeyDown(KeyCode.Space))
+            var rightTriggerPressed = OVRInput.GetDown(
+                OVRInput.RawButton.RIndexTrigger, OVRInput.Controller.RTouch);
+            var leftTriggerPressed = OVRInput.GetDown(
+                OVRInput.RawButton.LIndexTrigger, OVRInput.Controller.LTouch);
+
+            if (!_sceneTransitionRequested && rightTriggerPressed)
             {
-                PlayHaptic(WINDOW_CLOSE_CLIP, StartGameButton);
                 InstructionsPrefab.SetActive(false);
+                _sceneTransitionRequested = true;
+                PlayHaptic(WINDOW_CLOSE_CLIP, OVRInput.RawButton.RIndexTrigger);
+                SceneManager.LoadSceneAsync("GameScene");
+            }
+            else if (!_sceneTransitionRequested &&
+                     (leftTriggerPressed || Input.GetKeyDown(KeyCode.Space)))
+            {
+                InstructionsPrefab.SetActive(false);
+                _sceneTransitionRequested = true;
+                PlayHaptic(WINDOW_CLOSE_CLIP, leftTriggerPressed
+                    ? OVRInput.RawButton.LIndexTrigger
+                    : StartGameButton);
                 _sceneLoader.LoadScene();
             }
 
