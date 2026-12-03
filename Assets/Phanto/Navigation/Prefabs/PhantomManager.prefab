@@ -55,3 +55,5 @@ MonoBehaviour:
   tableCrystalPrefab: {fileID: 7798820278772747606, guid: 2ed7b60fdcf64a34a8616eaaddd6ade5, type: 3}
   originCrystalPrefab: {fileID: -1131595893942247611, guid: 30a9d43804c634b498a4d2509ae9b0c2, type: 3}
   settingsManager: {fileID: 0}
+  countdownDuration: 30
+  countdownFont: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
