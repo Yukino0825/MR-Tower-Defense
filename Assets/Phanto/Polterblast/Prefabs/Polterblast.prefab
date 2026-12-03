@@ -565,7 +565,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4092884083358839992}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -983,6 +983,7 @@ MonoBehaviour:
   hoseAnimator: {fileID: 988669414152490389}
   handleAnimator: {fileID: 2075286299374772553}
   ectoParticleSystem: {fileID: 1555122136077992057}
+  bulletMaterial: {fileID: 2100000, guid: 75c55f5e766f4a42afe20c8b504c6ce3, type: 2}
   automaticEnabled: 0
   triggerButton: 201326592
   playHaptics: 1
@@ -1181,7 +1182,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8584299649552320392}
-  m_Mesh: {fileID: 4300000, guid: 8bf8cd88e6103394eb33fa8f1e082aaf, type: 3}
+  m_Mesh: {fileID: -2648011466824825206, guid: 5cce18137e9caa0468b434a42bdc65b6, type: 3}
 --- !u!23 &8584299649554258248
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -1205,7 +1206,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 2618db5ab5c779845b902c6e33441160, type: 2}
+  - {fileID: 2100000, guid: bf3f16a99bebfb64f842824d8414222a, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -1468,6 +1469,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 519cd9107e05d7a4cbe704c6fd6cc6a9, type: 2}
+    - target: {fileID: -4154756326969913723, guid: 4cd780df2a6a9b548a4b25975244de84, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: -3837255680886944796, guid: 4cd780df2a6a9b548a4b25975244de84, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

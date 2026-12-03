@@ -16,10 +16,15 @@ using Random = UnityEngine.Random;
 [MetaCodeSample("Phanto")]
 public class PolterblastTrigger : MonoBehaviour
 {
+    private const float FireInterval = 0.05f;
+    private const float BulletParticleSize = 0.2f;
+    private const float BulletParticleLength = 0.4f;
+
     private static readonly Dictionary<Object, PolterblastTrigger> triggerDictionary =
         new Dictionary<Object, PolterblastTrigger>();
 
     private static readonly int ActivateID = Animator.StringToHash("ACTIVATE");
+    private static Mesh _bulletMesh;
     private static float _accumulatedDamage = 0.0f;
     private static float _accumulatedSplash = 0.0f;
 
@@ -29,6 +34,7 @@ public class PolterblastTrigger : MonoBehaviour
     [SerializeField] private Animator handleAnimator;
 
     [SerializeField] private ParticleSystem ectoParticleSystem;
+    [SerializeField] private Material bulletMaterial;
     [SerializeField] private bool automaticEnabled;
 
     [SerializeField] private OVRInput.RawButton triggerButton;
@@ -49,6 +55,8 @@ public class PolterblastTrigger : MonoBehaviour
 
     private bool _hapticsActive;
     private bool _triggerPulled;
+    private bool _wasTriggerPulled;
+    private float _nextShotTime;
     private Coroutine _hapticLoopCoroutine;
 
     private Transform _transform;
@@ -67,6 +75,7 @@ public class PolterblastTrigger : MonoBehaviour
     private void Awake()
     {
         _transform = transform;
+        ConfigureProjectileVisuals();
 
         if (playHaptics)
         {
@@ -115,10 +124,18 @@ public class PolterblastTrigger : MonoBehaviour
         if (_triggerPulled)
         {
             Play();
+
+            if (!_wasTriggerPulled || Time.time >= _nextShotTime)
+            {
+                ectoParticleSystem.Emit(1);
+                _nextShotTime = Time.time + FireInterval;
+            }
         }
 
         else
         {
+            _nextShotTime = 0f;
+
             if (_hapticsActive && automaticEnabled == false)
             {
                 _hapticsActive = false;
@@ -130,6 +147,8 @@ public class PolterblastTrigger : MonoBehaviour
             if (hoseSfx.isOn) hoseSfx.StopSfx();
         }
 
+        _wasTriggerPulled = _triggerPulled;
+
         if (_hapticsActive)
         {
             ProcessHapticFrequency(_hapticClipPlayer);
@@ -139,6 +158,76 @@ public class PolterblastTrigger : MonoBehaviour
         var delta = Time.deltaTime;
         _lastFrameDamage = Mathf.Lerp(_lastFrameDamage, 0, delta);
         _lastFrameSplash = Mathf.Lerp(_lastFrameSplash, 0, delta);
+    }
+
+    private void ConfigureProjectileVisuals()
+    {
+        if (ectoParticleSystem == null)
+            throw new InvalidOperationException("The Polterblast projectile particle system is not assigned.");
+
+        if (bulletMaterial == null)
+            throw new InvalidOperationException("The Polterblast bullet material is not assigned.");
+
+        var bulletRenderer = ectoParticleSystem.GetComponent<ParticleSystemRenderer>();
+        if (bulletRenderer == null)
+            throw new InvalidOperationException("The Polterblast projectile particle renderer is missing.");
+
+        foreach (var particleSystem in ectoParticleSystem.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            var emission = particleSystem.emission;
+            emission.rateOverTime = 0f;
+            emission.rateOverDistance = 0f;
+
+            if (particleSystem == ectoParticleSystem)
+                continue;
+
+            var renderer = particleSystem.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+                renderer.enabled = false;
+        }
+
+        var main = ectoParticleSystem.main;
+        main.gravityModifier = 0f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startSize3D = true;
+        main.startSizeX = BulletParticleSize;
+        main.startSizeY = BulletParticleLength;
+        main.startSizeZ = BulletParticleSize;
+        main.startColor = Color.white;
+        main.startRotation3D = true;
+        main.startRotationX = Mathf.PI * 0.5f;
+        main.startRotationY = 0f;
+        main.startRotationZ = 0f;
+
+        var shape = ectoParticleSystem.shape;
+        shape.enabled = true;
+        shape.angle = 0f;
+        shape.randomDirectionAmount = 0f;
+        shape.sphericalDirectionAmount = 0f;
+
+        var velocityOverLifetime = ectoParticleSystem.velocityOverLifetime;
+        velocityOverLifetime.enabled = false;
+
+        bulletRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+        bulletRenderer.alignment = ParticleSystemRenderSpace.Velocity;
+        bulletRenderer.mesh = GetBulletMesh();
+        bulletRenderer.sharedMaterial = bulletMaterial;
+    }
+
+    private static Mesh GetBulletMesh()
+    {
+        if (_bulletMesh != null)
+            return _bulletMesh;
+
+        var cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        _bulletMesh = cylinder.GetComponent<MeshFilter>().sharedMesh;
+        cylinder.SetActive(false);
+        Destroy(cylinder);
+
+        if (_bulletMesh == null)
+            throw new InvalidOperationException("The built-in cylinder mesh could not be loaded.");
+
+        return _bulletMesh;
     }
 
     private void ProcessHapticFrequency(HapticClipPlayer player)
@@ -223,7 +312,7 @@ public class PolterblastTrigger : MonoBehaviour
 
     private void StopHose()
     {
-        ectoParticleSystem.Stop(true);
+        ectoParticleSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
 
         if (playAnimations)
         {
