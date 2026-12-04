@@ -2086,7 +2086,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u6B61\u8FCE\u56DE\u4F86</b>\n\n\u6E96\u5099\u597D\u518D\u6B21\u5C0D\u6297 <b>Phanto</b> \u4E86\u55CE\uFF1F\n\u6216\u662F\u8981\u91CD\u73A9\u6559\u5B78\uFF1F"
+  m_text: "<b>\u6B61\u8FCE\u56DE\u4F86</b>\n\n\u6E96\u5099\u597D\u518D\u6B21\u5C0D\u6297 <b>Phanto</b> \u4E86\u55CE\uFF1F"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -2766,7 +2766,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u6309\u4E0B<i>\u53F3\u6273\u6A5F</i>\u958B\u59CB\u904A\u6232\n\n\u6309\u4E0B<i>\u5DE6\u6273\u6A5F</i>\u91CD\u73A9\u6559\u5B78"
+  m_text: "\u6309\u4E0B<i>\u53F3\u6273\u6A5F</i>\u958B\u59CB\u904A\u6232\n\n\u6309\u4E0B<i>\u5DE6\u6273\u6A5F</i>\u8FD4\u56DE\u5927\u5EF3"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}

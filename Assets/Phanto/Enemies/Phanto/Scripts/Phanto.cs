@@ -5,6 +5,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Phanto.Audio.Scripts;
+using Phantom;
 using Phantom.LightEffects.Scripts;
 using PhantoUtils;
 using UnityEngine;
@@ -126,16 +127,36 @@ namespace Phanto
 
         public void AdvanceWave()
         {
+            if (PhantomManager.Instance is { UsesDefenseCrystal: true } manager)
+            {
+                manager.CompletePhantoWave();
+                return;
+            }
             settingsManager.AdvanceWave();
+        }
+
+        public void ShootAtDefense(CrystalChaseTarget target)
+        {
+            var origin = mouth.position;
+            var (velocity, _) = PhantomController.CalculateHopVelocity(origin, target.GetAttackPoint(),
+                0.08f, Physics.gravity.y);
+            PlaySpitEffects(origin);
+            var projectile = PoolManagerSingleton.Instance.Create(gooBallPrefab, origin,
+                Quaternion.LookRotation(velocity));
+            projectile.GetComponent<PhantoGooBall>().LaunchAtDefense(origin, velocity, target);
+        }
+
+        private void PlaySpitEffects(Vector3 origin)
+        {
+            PhantoGooSfxManager.Instance.PlayGooBallShootSound(origin);
+            PhantoGooSfxManager.Instance.PlayGooBallShootVo(origin);
+            animator.SetTrigger(spitParamId);
         }
 
         public void ShootGooball(uint numGooballs, Vector2 spread)
         {
             var shotOrigin = mouth.position;
-            PhantoGooSfxManager.Instance.PlayGooBallShootSound(shotOrigin);
-            PhantoGooSfxManager.Instance.PlayGooBallShootVo(shotOrigin);
-
-            animator.SetTrigger(spitParamId);
+            PlaySpitEffects(shotOrigin);
 
             for (uint u = 0; u < numGooballs; ++u)
             {

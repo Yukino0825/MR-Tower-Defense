@@ -23,9 +23,10 @@ namespace Phanto.Enemies.DebugScripts
                 DebugDraw = !DebugDraw;
 
 #if UNITY_EDITOR
-            if (Input.GetKeyDown(KeyCode.Escape)) DebugDraw = !DebugDraw;
+            if (PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.Escape)) DebugDraw = !DebugDraw;
 #endif
-            if (DebugDraw) DebugDrawEvent?.Invoke();
+            if (DebugDraw && Phantom.PhantomManager.Instance is not { GameplayInputBlocked: true })
+                DebugDrawEvent?.Invoke();
         }
 #endif
         public static event Action DebugDrawEvent;

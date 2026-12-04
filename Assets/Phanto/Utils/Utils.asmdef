@@ -4,6 +4,7 @@
     "references": [
         "Oculus.Interaction",
         "Unity.TextMeshPro",
+        "Unity.InputSystem",
         "Oculus.VR",
         "Oculus.Interaction.OVR",
         "darktable.xrgizmos",

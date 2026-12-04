@@ -175,6 +175,8 @@ namespace Phanto
             }
         }
 
+        private float _nextDefenseShot;
+
         protected override void UpdateBehaviour()
         {
             CheckInBounds();
@@ -194,6 +196,14 @@ namespace Phanto
                     SwitchState(StateID.Die);
                     phanto.AdvanceWave();
                 }
+            }
+
+            var manager = PhantomManager.Instance;
+            if (e.Health > 0f && manager != null && manager.DefenseCombatActive &&
+                manager.DefenseTarget != null && Time.time >= _nextDefenseShot)
+            {
+                _nextDefenseShot = Time.time + manager.PhantoAttackInterval;
+                phanto.ShootAtDefense(manager.DefenseTarget);
             }
 
             base.UpdateBehaviour();
@@ -372,7 +382,8 @@ namespace Phanto
                         return;
                     }
 
-                    if (b.phanto.Wave >= 0 &&
+                    if (PhantomManager.Instance is not { UsesDefenseCrystal: true } &&
+                        b.phanto.Wave >= 0 &&
                         b.phanto.Wave <= GameplaySettingsManager.Instance.gameplaySettings.MaxWaves)
                         if (b.phanto.Wave >= 0 &&
                             b.phanto.Wave <= GameplaySettingsManager.Instance.gameplaySettings.MaxWaves)

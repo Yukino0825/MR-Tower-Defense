@@ -51,6 +51,15 @@ namespace Phantom.Environment.Scripts
 
         private MRUK _mruk;
         private Transform _staticMesh;
+        private bool _loading;
+        private bool _roomDataPublished;
+
+        public bool TryGetLoadedSceneRoot(out Transform root)
+        {
+            root = sceneRoot;
+            return root != null && _mruk != null && _mruk.Rooms.Count > 0 &&
+                   (_roomDataPublished || _mruk.IsInitialized);
+        }
 
         private void Awake()
         {
@@ -66,7 +75,14 @@ namespace Phantom.Environment.Scripts
 
         private void OnDestroy()
         {
-            if (_mruk != null) _mruk.SceneLoadedEvent.RemoveListener(OnSceneAPIDataLoaded);
+            if (_mruk != null)
+            {
+                _mruk.SceneLoadedEvent.RemoveListener(OnSceneAPIDataLoaded);
+                _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
+            }
+
+            if (anchorPrefavSpawner != null)
+                anchorPrefavSpawner.onPrefabSpawned.RemoveListener(OnRoomPrefabSpawned);
         }
 
 #if UNITY_EDITOR
@@ -79,8 +95,9 @@ namespace Phantom.Environment.Scripts
         /// Loads the scene model from the headset or the provided JSON data.
         public void LoadMeshes()
         {
-            if (settings.LoadSceneOnStart)
+            if (settings.LoadSceneOnStart && !_loading && !_roomDataPublished)
             {
+                _loading = true;
                 Debug.Log($"{Application.productName}: Loading scene.");
                 StartCoroutine(LoadSceneAPIData());
             }
@@ -107,48 +124,67 @@ namespace Phantom.Environment.Scripts
                     loadAllRooms ? MRUK.RoomFilter.AllRooms : MRUK.RoomFilter.CurrentRoomOnly;
             }
 
-            _mruk.RoomCreatedEvent.AddListener((room =>
+            anchorPrefavSpawner.onPrefabSpawned.RemoveListener(OnRoomPrefabSpawned);
+            anchorPrefavSpawner.onPrefabSpawned.AddListener(OnRoomPrefabSpawned);
+            _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
+            _mruk.RoomCreatedEvent.AddListener(OnRoomCreated);
+            _mruk.SceneLoadedEvent.RemoveListener(OnSceneAPIDataLoaded);
+            _mruk.SceneLoadedEvent.AddListener(OnSceneAPIDataLoaded);
+            Debug.Log($"[SceneDataLoader] {gameObject.scene.name}: subscribed to MRUK.SceneLoadedEvent.", this);
+            if (TryGetLoadedSceneRoot(out _))
             {
-                Debug.Log($"{Application.productName}: {nameof(SceneDataLoader)}: RoomCreatedEvent ");
-                // Set the initial room root.
-                room.transform.parent = sceneRoot;
-                anchorPrefavSpawner.onPrefabSpawned.AddListener(() =>
-                {
-                    StartCoroutine(WaitForPrefabSpawned());
-                });
-            }));
-
-            // Wait for the manager to fully load the scene so we can get its dimensions and create
-            _mruk.SceneLoadedEvent.AddListener((() =>
-            {
-                Debug.Log($"{Application.productName}: {nameof(SceneDataLoader)}: SceneModelLoadedSuccessfully ");
                 OnSceneAPIDataLoaded();
-            }));
+                _loading = false;
+                yield break;
+            }
 
+            System.Threading.Tasks.Task<MRUK.LoadDeviceResult> roomLoad;
             switch (settings.SceneDataSource)
             {
                 // Scene API data.
                 case SceneDataSource.SceneApi:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.DeviceWithJsonFallback;
-                    _mruk.SceneSettings.LoadSceneOnStartup = true;
-                    _mruk.LoadSceneFromDevice();
+                    _mruk.SceneSettings.LoadSceneOnStartup = false;
+                    roomLoad = _mruk.LoadSceneFromDevice(requestSceneCaptureIfNoDataFound: false);
                     break;
                 // Static mesh data.
                 case SceneDataSource.StaticMeshDataPrefab:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.Prefab;
-                    _mruk.LoadSceneFromPrefab(_mruk.SceneSettings.RoomPrefabs[0]);
+                    roomLoad = _mruk.LoadSceneFromPrefab(_mruk.SceneSettings.RoomPrefabs[0]);
                     // LoadStaticMesh(settings.SceneJson);
                     break;
                 case SceneDataSource.StaticMeshDataJson:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.Json;
-                    _mruk.LoadSceneFromJsonString(_mruk.SceneSettings.SceneJsons[0].ToString());
+                    roomLoad = _mruk.LoadSceneFromJsonString(_mruk.SceneSettings.SceneJsons[0].ToString());
                     // LoadStaticMesh(settings.SceneJson);
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();
             }
 
-            yield return null;
+            yield return new WaitUntil(() => roomLoad.IsCompleted);
+            _loading = false;
+            if (roomLoad.IsFaulted) Debug.LogException(roomLoad.Exception, this);
+            if (!roomLoad.IsCanceled && !roomLoad.IsFaulted &&
+                roomLoad.Result == MRUK.LoadDeviceResult.Success && _mruk.Rooms.Count > 0)
+            {
+                OnSceneAPIDataLoaded();
+            }
+            else if (!_roomDataPublished)
+            {
+                Debug.LogWarning($"[SceneDataLoader] {gameObject.scene.name}: room load did not produce a room.", this);
+                NoSceneModelAvailable?.Invoke();
+            }
+        }
+
+        private void OnRoomCreated(MRUKRoom room)
+        {
+            room.transform.SetParent(sceneRoot, true);
+        }
+
+        private void OnRoomPrefabSpawned()
+        {
+            StartCoroutine(WaitForPrefabSpawned());
         }
 
         public IEnumerator WaitForPrefabSpawned()
@@ -165,8 +201,10 @@ namespace Phantom.Environment.Scripts
         /// </summary>
         public void Rescan()
         {
-            OVRScene.RequestSpaceSetup();
+            RequestRoomScan();
         }
+
+        public OVRTask<bool> RequestRoomScan() => OVRScene.RequestSpaceSetup();
 
         /// <summary>
         ///     Shift static mesh so it's centered around the origin and floors match.
@@ -210,7 +248,11 @@ namespace Phantom.Environment.Scripts
 
         private void OnSceneAPIDataLoaded()
         {
+            if (_roomDataPublished || _mruk.Rooms.Count == 0) return;
+            _roomDataPublished = true;
+            Debug.Log($"[SceneDataLoader] {gameObject.scene.name}: publishing SceneDataLoaded, rooms={_mruk.Rooms.Count}.", this);
             SceneDataLoaded?.Invoke(sceneRoot);
+            NewSceneModelAvailable?.Invoke();
         }
 
         /// <summary>

@@ -24,7 +24,7 @@ namespace Common
 
         public void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F1) || OVRInput.GetDown(OVRInput.Button.Start))
+            if (PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.F1) || OVRInput.GetDown(OVRInput.Button.Start))
             {
                 _menuVisible = !_menuVisible;
                 DebugMenuEvent?.Invoke(_menuVisible);

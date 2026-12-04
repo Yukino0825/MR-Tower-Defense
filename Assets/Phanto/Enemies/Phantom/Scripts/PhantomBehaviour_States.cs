@@ -185,8 +185,9 @@ namespace Phantom
             public override void EnterState(PhantomBehaviour b, IEnemyState<PhantomBehaviour> lastState)
             {
                 _target = b.CurrentTarget;
-                var destination =
-                    _target.GetDestination(b.Position, b.MeleeRange * 0.5f, Mathf.Max(0, b.SpitRange - 0.03f));
+                var destination = _target == PhantomManager.Instance?.DefenseTarget
+                    ? _target.Position
+                    : _target.GetDestination(b.Position, b.MeleeRange * 0.5f, Mathf.Max(0, b.SpitRange - 0.03f));
 
                 b.SetDestination(_target, destination);
 
@@ -206,7 +207,12 @@ namespace Phantom
             {
                 if (!b._onGround) return;
 
-                b.SetRoamIfInvalidTarget();
+                if (!b.SetRoamIfInvalidTarget() && _target == PhantomManager.Instance?.DefenseTarget &&
+                    b.IsInDefenseMeleeRange())
+                {
+                    b.CancelMovement();
+                    b.SwitchState(StateID.DirectAttack);
+                }
             }
 
             public override void ExitState(PhantomBehaviour b, IEnemyState<PhantomBehaviour> nextState)
@@ -353,8 +359,18 @@ namespace Phantom
 
                 if (!b.SetRoamIfInvalidTarget())
                 {
+                    var manager = PhantomManager.Instance;
+                    var attacksDefense = manager != null && manager.DefenseTarget != null &&
+                        b.CurrentTarget == manager.DefenseTarget;
+                    if (attacksDefense && (!manager.DefenseCombatActive || !b.IsInDefenseMeleeRange()))
+                    {
+                        b.SwitchToRoamState();
+                        return;
+                    }
+
                     var currentTime = Time.time;
-                    if (currentTime - _startTime >= _duration)
+                    var duration = attacksDefense ? manager.PhantomAttackInterval : _duration;
+                    if (currentTime - _startTime >= duration)
                     {
                         _startTime = currentTime;
                         b.AttackComplete(this);

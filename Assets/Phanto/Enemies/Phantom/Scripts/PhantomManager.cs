@@ -76,9 +76,32 @@ namespace Phantom
 
         [SerializeField] protected GameplaySettingsManager settingsManager;
 
-        [Header("Game start countdown")]
-        [SerializeField, Min(0f)] private float countdownDuration = 30f;
-        [SerializeField] private TMP_FontAsset countdownFont;
+        [Header("Defense crystal")]
+        [SerializeField] private TMP_FontAsset defenseFont;
+        [SerializeField, Min(0.1f)] private float placementPromptDistance = 2f;
+        [SerializeField, Min(0.0001f)] private float placementPromptScale = 0.00135f;
+        [SerializeField, Min(0.1f)] private float defenseHealthHudDistance = 2f;
+        [SerializeField, Min(0.0001f)] private float defenseHealthHudScale = 0.0012f;
+        [SerializeField, Min(1f)] private float maximumHealth = 1000f;
+        [SerializeField, Min(0f)] private float phantomDamage = 10f;
+        [SerializeField, Min(0.01f)] private float phantomAttackInterval = 2f;
+        [SerializeField, Min(0f)] private float phantoDamage = 30f;
+        [SerializeField, Min(0.01f)] private float phantoAttackInterval = 5f;
+
+        public bool UsesDefenseCrystal => gameObject.scene.name == "GameScene";
+        public bool DefenseCombatActive => _started && !_gameEnded;
+        public bool GameplayInputBlocked => gameObject.scene.name == "TutorialScene" ||
+            (UsesDefenseCrystal && !DefenseCombatActive);
+        public CrystalChaseTarget DefenseTarget =>
+            UsesDefenseCrystal && _tableCrystalInstance != null ? _tableCrystalInstance.CrystalChaseTarget : null;
+        public float PhantomAttackInterval => phantomAttackInterval;
+        public float PhantoAttackInterval => phantoAttackInterval;
+
+        private float _defenseHealth;
+        private bool _gameEnded;
+        private GameplayManager _gameplayManager;
+        private TextMeshProUGUI _healthText;
+        private GameObject _defenseCanvas;
 
         protected readonly HashSet<PhantomController> _activePhantoms = new();
 
@@ -159,7 +182,7 @@ namespace Phantom
         {
             yield return new WaitUntil(() => GameplaySettingsManager.Instance != null);
             // A fresh GameScene runs this once, regardless of which flow loaded it.
-            var isFormalGame = gameObject.scene.name == "GameScene";
+            var isFormalGame = UsesDefenseCrystal;
             if (!isFormalGame)
             {
                 Init();
@@ -185,7 +208,8 @@ namespace Phantom
 
             if (isFormalGame)
             {
-                yield return StartCoroutine(ShowStartCountdown());
+                _gameplayManager = FindAnyObjectByType<GameplayManager>();
+                yield return PlaceDefenseCrystal();
                 Init();
                 InitializePhantomPool();
             }
@@ -207,17 +231,120 @@ namespace Phantom
             }
         }
 
-        private IEnumerator ShowStartCountdown()
+        private IEnumerator PlaceDefenseCrystal()
         {
-            Debug.Log($"[PhantomManager] Game start countdown started ({countdownDuration:0.#} seconds).");
+            var prompt = CreateDefenseText();
+            prompt.text = "請放置據點\n右手瞄準地面，按 A 確認";
+
+            // Disable gameplay components before the preview enters the active hierarchy.
+            var previewRoot = new GameObject("DefenseCrystalPreview");
+            previewRoot.transform.SetParent(transform, false);
+            previewRoot.SetActive(false);
+            var preview = Instantiate(tableCrystalPrefab, previewRoot.transform);
+            preview.CrystalChaseTarget.enabled = false;
+            foreach (var collider in preview.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+            foreach (var line in preview.GetComponentsInChildren<LineRenderer>(true))
+                line.enabled = false;
+
+            var path = new NavMeshPath();
+            var floor = _sceneRoom.FloorAnchor;
+            var ceiling = _sceneRoom.CeilingAnchor.transform;
+            var ceilingPlane = new Plane(ceiling.forward, ceiling.position);
+            var approachPoints = new List<Vector3>();
+            foreach (var corner in floor.PlaneBoundary2D)
+            {
+                if (NavMesh.SamplePosition(floor.transform.TransformPoint(corner), out var sample, 10f, FloorAreaMask)
+                    && SceneQuery.VerifyPointIsOpen(sample.position, ceilingPlane, SceneMeshLayerMask))
+                    approachPoints.Add(sample.position);
+            }
+            foreach (var triangle in NavMeshBookKeeper.GetTrianglesWithId(FloorArea))
+            {
+                if (!triangle.IsBorder) continue;
+                var point = triangle.FurthestVert(floor.transform.position);
+                if (SceneQuery.VerifyPointIsOpen(point, ceilingPlane, SceneMeshLayerMask))
+                    approachPoints.Add(point);
+            }
+
+            var hand = CameraRig.Instance.RightControllerAnchor;
+            // Require a fresh press after leaving the lobby or tutorial.
+            yield return null;
+            while (true)
+            {
+                var valid = TryGetDefensePosition(hand, floor, ceilingPlane, approachPoints, path, out var position);
+                if (valid) previewRoot.transform.position = position;
+                previewRoot.SetActive(valid);
+
+                if (valid && OVRInput.GetDown(OVRInput.RawButton.A, OVRInput.Controller.RTouch))
+                {
+                    previewRoot.SetActive(false);
+                    Destroy(previewRoot);
+                    _tableCrystalInstance = Instantiate(tableCrystalPrefab, position, Quaternion.identity, transform);
+                    // The project collision matrix excludes Projectile versus Default.
+                    var projectileLayers = LayerMask.GetMask("Projectile");
+                    foreach (var collider in _tableCrystalInstance.GetComponentsInChildren<Collider>())
+                    {
+                        collider.includeLayers |= projectileLayers;
+                        collider.layerOverridePriority = Mathf.Max(1, collider.layerOverridePriority);
+                    }
+                    maximumHealth = Mathf.Max(1f, maximumHealth);
+                    _defenseHealth = maximumHealth;
+                    _healthText = prompt;
+                    // Preserve the HUD center's viewing angle as its distance changes.
+                    const float healthHudHeightToDistance = 0.28f / 1.2f;
+                    _defenseCanvas.transform.localPosition =
+                        new Vector3(0f, defenseHealthHudDistance * healthHudHeightToDistance, defenseHealthHudDistance);
+                    _defenseCanvas.transform.localScale = Vector3.one * defenseHealthHudScale;
+                    UpdateDefenseHealthText();
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
+        private static bool TryGetDefensePosition(Transform hand, MRUKAnchor floor, Plane ceiling,
+            List<Vector3> approachPoints, NavMeshPath path, out Vector3 position)
+        {
+            position = default;
+            if (!Physics.Raycast(hand.position, hand.forward, out var hit, 20f,
+                    SceneMeshLayerMask, QueryTriggerInteraction.Ignore)
+                || Vector3.Dot(hit.normal, Vector3.up) < 0.85f)
+                return false;
+
+            var local = floor.transform.InverseTransformPoint(hit.point);
+            if (Mathf.Abs(local.z) > 0.07f || !SceneQuery.PointInPolygon2D(floor.PlaneBoundary2D, local)
+                || !NavMesh.SamplePosition(hit.point, out var sample, 0.12f, FloorAreaMask))
+                return false;
+
+            if (!SceneQuery.VerifyPointIsOpen(sample.position, ceiling, SceneMeshLayerMask)
+                || Physics.CheckCapsule(sample.position + Vector3.up * 0.14f, sample.position + Vector3.up * 0.30f,
+                    0.11f, SceneMeshLayerMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            foreach (var approach in approachPoints)
+            {
+                if ((approach - sample.position).sqrMagnitude <= 0.25f ||
+                    !NavMesh.CalculatePath(approach, sample.position, NavMesh.AllAreas, path) ||
+                    path.status != NavMeshPathStatus.PathComplete)
+                    continue;
+
+                position = sample.position;
+                return true;
+            }
+            return false;
+        }
+
+        private TextMeshProUGUI CreateDefenseText()
+        {
 
             var head = CameraRig.Instance.CenterEyeAnchor;
-            var canvasObject = new GameObject("GameStartCountdownCanvas",
+            var canvasObject = new GameObject("DefenseCrystalCanvas",
                 typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            _defenseCanvas = canvasObject;
             canvasObject.transform.SetParent(head, false);
-            canvasObject.transform.localPosition = new Vector3(0f, 0f, 1.2f);
+            canvasObject.transform.localPosition = new Vector3(0f, 0f, placementPromptDistance);
             canvasObject.transform.localRotation = Quaternion.identity;
-            canvasObject.transform.localScale = Vector3.one * 0.001f;
+            canvasObject.transform.localScale = Vector3.one * placementPromptScale;
 
             var canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -237,7 +364,7 @@ namespace Phantom
             panelRect.offsetMax = Vector2.zero;
             panelObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.78f);
 
-            var textObject = new GameObject("CountdownText",
+            var textObject = new GameObject("DefenseCrystalText",
                 typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             textObject.transform.SetParent(panelObject.transform, false);
             var textRect = textObject.GetComponent<RectTransform>();
@@ -247,8 +374,8 @@ namespace Phantom
             textRect.offsetMax = new Vector2(-24f, -12f);
 
             var countdownText = textObject.GetComponent<TextMeshProUGUI>();
-            var resolvedFont = countdownFont != null
-                ? countdownFont
+            var resolvedFont = defenseFont != null
+                ? defenseFont
                 : FindAnyObjectByType<TMP_Text>()?.font;
             if (resolvedFont != null)
             {
@@ -261,23 +388,41 @@ namespace Phantom
             countdownText.fontSizeMin = 48f;
             countdownText.fontSizeMax = 88f;
 
-            var remaining = Mathf.Max(0f, countdownDuration);
-            var lastDisplayedSecond = -1;
-            while (remaining > 0f)
-            {
-                var seconds = Mathf.CeilToInt(remaining);
-                if (seconds != lastDisplayedSecond)
-                {
-                    countdownText.text = $"遊戲倒數：{seconds} 秒";
-                    lastDisplayedSecond = seconds;
-                }
+            MRForegroundUI.Apply(canvasObject);
+            return countdownText;
+        }
 
-                remaining -= Time.deltaTime;
-                yield return null;
-            }
+        public void DamageDefenseCrystal(CrystalChaseTarget target, bool fromPhanto)
+        {
+            if (!DefenseCombatActive || target == null || target != DefenseTarget) return;
+            var previousHealth = _defenseHealth;
+            _defenseHealth = Mathf.Clamp(_defenseHealth - (fromPhanto ? phantoDamage : phantomDamage),
+                0f, maximumHealth);
+            UpdateDefenseHealthText();
+            if (fromPhanto) Debug.Log($"[DefenseCrystal] Phanto hit: {previousHealth} -> {_defenseHealth} HP.", this);
+            if (_defenseHealth <= 0f) _gameplayManager.OnGameOver(false);
+        }
 
-            Debug.Log("[PhantomManager] Game start countdown finished.");
-            Destroy(canvasObject);
+        private void UpdateDefenseHealthText()
+        {
+            _healthText.text = $"據點生命值\n{Mathf.CeilToInt(_defenseHealth)} / {Mathf.CeilToInt(maximumHealth)} HP";
+        }
+
+        public bool TryEndDefenseGame(bool won)
+        {
+            if (!DefenseCombatActive || won != (_defenseHealth > 0f)) return false;
+            _gameEnded = true;
+            _started = false;
+            if (_defenseCanvas != null) _defenseCanvas.SetActive(false);
+            _waveChangeManager?.StopWaveTransition();
+            if (_phantomSpawnerCoroutine != null) StopCoroutine(_phantomSpawnerCoroutine);
+            if (_targetSpawnerCoroutine != null) StopCoroutine(_targetSpawnerCoroutine);
+            _phantomSpawnerCoroutine = null;
+            _targetSpawnerCoroutine = null;
+            foreach (var phantom in _activePhantoms) phantom.Hide();
+            _activePhantoms.Clear();
+            if (phanto != null) phanto.gameObject.SetActive(false);
+            return true;
         }
 
         protected virtual void OnEnable()
@@ -311,6 +456,7 @@ namespace Phantom
 
         protected override void OnDestroy()
         {
+            if (_defenseCanvas != null) Destroy(_defenseCanvas);
             foreach (var target in _allPhantomTargets) target.Destruct();
 
             _allPhantomTargets.Clear();
@@ -369,8 +515,21 @@ namespace Phantom
 
         protected virtual void RoundOver(bool victory = true)
         {
-            // victory. round over.
+            if (UsesDefenseCrystal)
+            {
+                if (!DefenseCombatActive) return;
+                if (settingsManager.Wave >= settingsManager.gameplaySettings.MaxWaves - 1)
+                {
+                    _gameplayManager.OnGameOver(true);
+                    return;
+                }
+            }
             settingsManager.AdvanceWave();
+        }
+
+        public void CompletePhantoWave()
+        {
+            RoundOver();
         }
 
         public void OnSceneDataProcessed(Transform sceneRoot)
@@ -391,6 +550,7 @@ namespace Phantom
         /// </summary>
         public void OnNewWave()
         {
+            if (UsesDefenseCrystal && !DefenseCombatActive) return;
             Debug.Log($"[{nameof(PhantomManager)}] [{nameof(OnNewWave)}]");
             if (_phantomSpawnerCoroutine == null) _phantomSpawnerCoroutine = StartCoroutine(PhantomSpawner());
         }
@@ -430,7 +590,7 @@ namespace Phantom
                 _targetSpawnerCoroutine = null;
             }
 
-            if (_tableCrystalInstance != null)
+            if (!UsesDefenseCrystal && _tableCrystalInstance != null)
             {
                 _tableCrystalInstance.Destruct();
             }
@@ -544,6 +704,7 @@ namespace Phantom
 
         private void OnCrystalTargetsDestroyed()
         {
+            if (UsesDefenseCrystal) return;
             EndCrystalWave();
         }
 
@@ -567,6 +728,23 @@ namespace Phantom
             var ceilingPlane = new Plane(ceilingTransform.forward, ceilingTransform.position);
 
             var spawnPoints = new List<(Vector3 point, float pathLength)>();
+            var defensePath = UsesDefenseCrystal ? new NavMeshPath() : null;
+
+            bool TryGetSpawnPathLength(Vector3 point, out float length)
+            {
+                if (defensePath == null)
+                    return SceneQuery.TryGetSqrPathLength(point, destination, out length);
+
+                length = 0f;
+                if (!NavMesh.CalculatePath(point, destination, NavMesh.AllAreas, defensePath) ||
+                    defensePath.status != NavMeshPathStatus.PathComplete)
+                    return false;
+
+                var corners = defensePath.corners;
+                for (var i = 1; i < corners.Length; i++)
+                    length += (corners[i] - corners[i - 1]).sqrMagnitude;
+                return true;
+            }
 
             foreach (var corner in floor.PlaneBoundary2D)
             {
@@ -581,7 +759,7 @@ namespace Phantom
 
                 // Verify this point in the navmesh is not under furniture and is reachable.
                 if (!SceneQuery.VerifyPointIsOpen(point, ceilingPlane, SceneMeshLayerMask) ||
-                    !SceneQuery.TryGetSqrPathLength(point, destination, out var length))
+                    !TryGetSpawnPathLength(point, out var length))
                 {
                     continue;
                 }
@@ -627,7 +805,7 @@ namespace Phantom
                     }
 
                     // calculate path from vertex to crystal.
-                    if (!SceneQuery.TryGetSqrPathLength(point, destination, out var pathLength))
+                    if (!TryGetSpawnPathLength(point, out var pathLength))
                     {
                         continue;
                     }
@@ -668,7 +846,7 @@ namespace Phantom
 
                 shuffledTriangles.Shuffle();
                 // Find a point within these triangles that are > 1 cm and < 30 cm from the vertex.
-                NavMeshBookKeeper.FindMatchingPoint(shuffledTriangles, out var result, (point, tri) =>
+                var found = NavMeshBookKeeper.FindMatchingPoint(shuffledTriangles, out var result, (point, tri) =>
                 {
                     var distance = Vector3.Distance(spawnPoint, point);
 
@@ -681,7 +859,8 @@ namespace Phantom
                            navMeshHit.distance <= padding;
                 });
 
-                spawnPoint = result;
+                if (found && (defensePath == null || TryGetSpawnPathLength(result, out _)))
+                    spawnPoint = result;
 
                 SpawnCrystal(spawnPoint);
             }
@@ -722,6 +901,7 @@ namespace Phantom
 
         protected void ActivateCrystals()
         {
+            if (UsesDefenseCrystal) return;
             foreach (var target in PhantomTarget.AvailableTargets)
             {
                 if (target is CrystalRangedTarget crystalTarget)
@@ -760,7 +940,7 @@ namespace Phantom
             _activePhantoms.Remove(phantom);
             phantom.Hide();
             _phantomPool.Enqueue(phantom);
-            if (_phantomSpawnerCoroutine == null) _phantomSpawnerCoroutine = StartCoroutine(PhantomSpawner());
+            if (!_gameEnded && _phantomSpawnerCoroutine == null) _phantomSpawnerCoroutine = StartCoroutine(PhantomSpawner());
         }
 
         public void SpawnOuch(Vector3 position, Vector3 normal)

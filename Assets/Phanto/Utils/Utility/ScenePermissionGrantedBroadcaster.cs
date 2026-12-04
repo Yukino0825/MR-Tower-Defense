@@ -44,7 +44,21 @@ public class ScenePermissionGrantedBroadcaster : MonoBehaviour
 
     private void Awake()
     {
-        PermissionGrantedEvent += () => { permissionGrantedEvent?.Invoke(); };
+        PermissionGrantedEvent += NotifyPermissionGranted;
+    }
+
+    private void OnDestroy()
+    {
+        PermissionGrantedEvent -= NotifyPermissionGranted;
+    }
+
+    private void NotifyPermissionGranted()
+    {
+        permissionGrantedEvent?.Invoke();
+        var activeDepthManagers = 0;
+        foreach (var manager in FindObjectsByType<EnvironmentDepthManager>(FindObjectsInactive.Exclude))
+            if (manager.isActiveAndEnabled) activeDepthManagers++;
+        Debug.Log($"[XR Rig] Permission ready: active depth managers={activeDepthManagers}.", this);
     }
 
     private IEnumerator Start()

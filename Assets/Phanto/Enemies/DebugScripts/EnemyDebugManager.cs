@@ -47,17 +47,17 @@ namespace Phanto.Enemies.DebugScripts
             }
 
 #if UNITY_EDITOR
-            if (Input.GetKeyDown(KeyCode.F2))
+            if (PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.F2))
             {
                 TogglePhanto();
             }
 
-            if (Input.GetKeyDown(KeyCode.F3))
+            if (PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.F3))
             {
                 SpawnRandomGoo();
             }
 
-            if (Input.GetKeyDown(KeyCode.F4))
+            if (PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.F4))
             {
                 ExtinguishAllGoo();
             }

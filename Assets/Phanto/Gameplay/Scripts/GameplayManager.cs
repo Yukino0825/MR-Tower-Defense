@@ -32,6 +32,10 @@ public class GameplayManager : MonoBehaviour
 
     public void OnGameOver(bool hasWon)
     {
+        if (Phantom.PhantomManager.Instance is { UsesDefenseCrystal: true } manager &&
+            !manager.TryEndDefenseGame(hasWon))
+            return;
+
         if (hasWon)
             OnGameWon?.Invoke();
         else
@@ -46,14 +50,16 @@ public class GameplayManager : MonoBehaviour
 
     public void OnGameGooScoreChange(Statistics statistics)
     {
-        if (statistics.IsThresholdMet) OnGameOver(false);
+        if (statistics.IsThresholdMet && Phantom.PhantomManager.Instance is not { UsesDefenseCrystal: true })
+            OnGameOver(false);
         OnGooScoreChange?.Invoke(statistics.ScoreDescription);
         OnGooPercentageScoreChange?.Invoke(statistics.Percentage);
     }
 
     public void OnPhantoDefeatCountChange(Statistics statistics)
     {
-        if (statistics.IsThresholdMet) OnGameOver(true);
+        if (statistics.IsThresholdMet && Phantom.PhantomManager.Instance is not { UsesDefenseCrystal: true })
+            OnGameOver(true);
         OnPhantoScoreChange?.Invoke(statistics.ScoreDescription);
         OnPhantoPercentageScoreChange?.Invoke(statistics.Percentage);
     }
