@@ -35,6 +35,9 @@ namespace Phanto
         private GameplaySettings.WinCondition _winCondition = GameplaySettings.WinCondition.DefeatPhanto;
 
         private PhantomBehaviour _launcher;
+        private CrystalChaseTarget _defenseTarget;
+        private LayerMask _originalExcludedLayers;
+        private bool _hitDefense;
 
         private PoolManagerSingleton _poolManager;
 
@@ -49,6 +52,7 @@ namespace Phanto
             }
 
             Assert.IsNotNull(rigidbody);
+            _originalExcludedLayers = rigidbody.excludeLayers;
 
             _gooBalls[_collider] = this;
             _gooBalls[transform] = this;
@@ -65,12 +69,17 @@ namespace Phanto
         private void OnEnable()
         {
             _startTime = Time.time;
+            _lifeTime = 0f;
+            _hitDefense = false;
+            _defenseTarget = null;
             _winCondition = GameplaySettings.WinCondition.DefeatPhanto;
         }
 
         private void OnDisable()
         {
             _launcher = null;
+            _defenseTarget = null;
+            rigidbody.excludeLayers = _originalExcludedLayers;
             _numBounces = 0;
         }
 
@@ -100,6 +109,23 @@ namespace Phanto
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (_hitDefense) return;
+
+            if (_defenseTarget != null)
+            {
+                var hitCollider = collision.collider;
+                Debug.Log($"[PhantoGooBall] Collision: {hitCollider.name} " +
+                    $"({LayerMask.LayerToName(hitCollider.gameObject.layer)}).", this);
+                if (hitCollider.GetComponentInParent<TableCrystal>() is TableCrystal crystal &&
+                    crystal.CrystalChaseTarget == _defenseTarget)
+                {
+                    _hitDefense = true;
+                    PhantomManager.Instance?.DamageDefenseCrystal(_defenseTarget, true);
+                    PoolManagerSingleton.Instance.Discard(gameObject);
+                    return;
+                }
+            }
+
             if (!PhantoSceneMesh.IsSceneMesh(collision.gameObject))
             {
                 return;
@@ -150,6 +176,14 @@ namespace Phanto
             _launcher = launcher;
             _winCondition = winCondition;
 
+            rigidbody.LaunchProjectile(launchPoint, launchVector);
+        }
+
+        public void LaunchAtDefense(Vector3 launchPoint, Vector3 launchVector, CrystalChaseTarget target)
+        {
+            _defenseTarget = target;
+            // The formal crystal opts into Projectile collisions; remove the ball's explicit veto.
+            rigidbody.excludeLayers = _originalExcludedLayers.value & ~(1 << target.gameObject.layer);
             rigidbody.LaunchProjectile(launchPoint, launchVector);
         }
 

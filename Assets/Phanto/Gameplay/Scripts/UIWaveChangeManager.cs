@@ -113,6 +113,14 @@ public class UIWaveChangeManager : MonoBehaviour
         return _waveStart;
     }
 
+    public void StopWaveTransition()
+    {
+        StopAllCoroutines();
+        _showUIWave = 0;
+        wavePopup.SetActive(false);
+        _waveStart = false;
+    }
+
     private IEnumerator ShowAgainPhanto(int waveNum)
     {
         // wait until show popup

@@ -13,6 +13,6 @@ public class ButtonEventTrigger : MonoBehaviour
 
     private void Update()
     {
-        if (OVRInput.GetDown(button) || Input.GetKeyDown(keycode)) eventToRaise?.Invoke();
+        if (OVRInput.GetDown(button) || PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(keycode)) eventToRaise?.Invoke();
     }
 }

@@ -1,13 +1,16 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 using Meta.XR.Samples;
+using System.Collections;
 using Oculus.Haptics;
 using Phantom.Environment.Scripts;
 using PhantoUtils;
 using PhantoUtils.VR;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Android;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// Manages the state of the Lobby UI
@@ -33,49 +36,195 @@ public class LobbyManager : MonoBehaviour
     [SerializeField] private OVRInput.RawButton RescanButton;
 
     [SerializeField] private HapticCollection uiHaptics;
+    [SerializeField] private Texture2D startupCover;
+    [SerializeField] private TMP_FontAsset startupFont;
+
+    private const float RoomLoadTimeout = 20f;
+    private const float CardOffset = 0.19f;
+    private static readonly OVRInput.RawButton[] LeftCoverButtons =
+    {
+        OVRInput.RawButton.X, OVRInput.RawButton.Y, OVRInput.RawButton.Start,
+        OVRInput.RawButton.LIndexTrigger, OVRInput.RawButton.LHandTrigger, OVRInput.RawButton.LThumbstick
+    };
+    private static readonly OVRInput.RawButton[] RightCoverButtons =
+    {
+        OVRInput.RawButton.A, OVRInput.RawButton.B,
+        OVRInput.RawButton.RIndexTrigger, OVRInput.RawButton.RHandTrigger, OVRInput.RawButton.RThumbstick
+    };
 
     private SceneDataLoader _dataLoader;
     private SceneLoader _sceneLoader;
 
     private bool _permissionGranted = false;
-    private bool _sceneReady = false;
+    private bool _roomModelLoaded;
     private bool _sceneTransitionRequested;
+    private bool _showingTitle;
+    private bool _inputReady;
+    private bool _rescanning;
+    private Canvas _coverCanvas;
+    private Coroutine _roomLoadWatchdog;
+    private bool _cardsShown;
+    private bool _invalidCardConfiguration;
+    private Transform _cardView;
+    private bool _coverInputSampled;
+    private OVRInput.RawButton _coverHeldButtons;
+    private bool _coverSpaceHeld;
+    private bool? _coverOvrReady;
+    private OVRInput.Controller _coverConnectedControllers;
+
+    public static void ReloadLobby()
+    {
+        Debug.Log("[Lobby] 以 Single 模式載入 LobbyScene。");
+        var load = SceneManager.LoadSceneAsync("LobbyScene", LoadSceneMode.Single);
+        load.completed += _ => Debug.Log($"[Lobby] LobbyScene 載入完成，activeScene={SceneManager.GetActiveScene().name}。");
+    }
 
     private void Awake()
     {
+        _showingTitle = true;
+        Debug.Log($"[Lobby] Awake: scene={gameObject.scene.name}，等待封面輸入。", this);
+        InstructionsPrefab.SetActive(false);
+        PermissionParent.SetActive(false);
+        PermissionDontAskAgain.SetActive(false);
+        NoSceneModelParent.SetActive(false);
+        SceneApiDataLoaderReference.SetActive(false);
+        _dataLoader = SceneApiDataLoaderReference.GetComponent<SceneDataLoader>();
+        _dataLoader.SceneDataLoaded.AddListener(OnRoomDataLoaded);
+        // If permission is already granted, this subscription invokes the callback synchronously.
         ScenePermissionGrantedBroadcaster.PermissionGrantedEvent += ActOnPermissionGranted;
+        Debug.Log($"[Lobby] SceneDataLoaded 已訂閱。快取就緒={_dataLoader.TryGetLoadedSceneRoot(out _)}。", this);
+    }
 
+    private void StartRoomSetup()
+    {
+        Debug.Log("[Lobby] 開始房間設定初始化。", this);
+        InstructionsPrefab.SetActive(false);
         if (ApplicationUtils.IsVR())
         {
-            SceneApiDataLoaderReference.SetActive(false); // Turn off scene related stuff until permission is granted
             RequestScenePermission();
         }
         else
             ActOnPermissionGranted();
     }
 
-    private void OnEnable()
+    private IEnumerator Start()
     {
-        SceneBoundsChecker.WorldAligned += OnWorldAligned;
+        Debug.Log("[Lobby] Start: 準備顯示封面。", this);
+
+        var deadline = Time.realtimeSinceStartup + 5f;
+        while (CameraRig.Instance == null && Time.realtimeSinceStartup < deadline)
+            yield return null;
+
+        if (CameraRig.Instance == null || startupCover == null || startupFont == null)
+        {
+            Debug.LogError("[Lobby] 開場封面缺少相機、圖片或字型，進入房間設定。", this);
+            _showingTitle = false;
+            StartRoomSetup();
+            yield break;
+        }
+
+        CreateCover(CameraRig.Instance.CenterEyeAnchor);
+        _inputReady = false;
+        _coverInputSampled = false;
+        Debug.Log($"[Lobby] 封面 Canvas 已建立，active={_coverCanvas.isActiveAndEnabled}，" +
+                  $"position={_coverCanvas.transform.position:F3}。", this);
+        Debug.Log($"[Lobby Input] 封面輸入初始化，transition={_sceneTransitionRequested}，" +
+                  "等待第一筆按鍵狀態。", this);
     }
 
-    private void OnDisable()
+    private void CreateCover(Transform head)
     {
-        SceneBoundsChecker.WorldAligned -= OnWorldAligned;
+        var coverObject = new GameObject("PHANTO Startup Cover", typeof(RectTransform), typeof(Canvas));
+        _coverCanvas = coverObject.GetComponent<Canvas>();
+        _coverCanvas.renderMode = RenderMode.WorldSpace;
+        var coverRect = (RectTransform)coverObject.transform;
+        coverRect.SetParent(head, false);
+        coverRect.localPosition = new Vector3(0f, 0f, 1.4f);
+        coverRect.localScale = Vector3.one * 0.0008f;
+        coverRect.sizeDelta = new Vector2(1280f, 816f);
+
+        var imageObject = new GameObject("Tower Defense Cover", typeof(RectTransform), typeof(RawImage));
+        imageObject.transform.SetParent(coverRect, false);
+        var image = imageObject.GetComponent<RawImage>();
+        image.texture = startupCover;
+        image.raycastTarget = false;
+        var aspect = (float)startupCover.width / startupCover.height;
+        var height = Mathf.Min(720f, 1280f / aspect);
+        image.rectTransform.sizeDelta = new Vector2(height * aspect, height);
+        image.rectTransform.anchoredPosition = new Vector2(0f, 48f);
+
+        var hintObject = new GameObject("Continue Prompt", typeof(RectTransform), typeof(TextMeshProUGUI));
+        hintObject.transform.SetParent(coverRect, false);
+        var hint = hintObject.GetComponent<TextMeshProUGUI>();
+        hint.font = startupFont;
+        hint.text = "按任意鍵繼續";
+        hint.fontSize = 44f;
+        hint.alignment = TextAlignmentOptions.Center;
+        hint.raycastTarget = false;
+        hint.rectTransform.sizeDelta = new Vector2(1280f, 96f);
+        hint.rectTransform.anchoredPosition = new Vector2(0f, -360f);
+        MRForegroundUI.Apply(coverObject);
     }
 
     private void OnDestroy()
     {
         ScenePermissionGrantedBroadcaster.PermissionGrantedEvent -= ActOnPermissionGranted;
+        if (_dataLoader != null) _dataLoader.SceneDataLoaded.RemoveListener(OnRoomDataLoaded);
+        if (_coverCanvas != null) Destroy(_coverCanvas.gameObject);
+    }
+
+    private void OnEnable()
+    {
+        OVRManager.InputFocusAcquired += OnRoomInputFocusAcquired;
+        Debug.Log("[Lobby] OnEnable。", this);
+    }
+
+    private void OnDisable()
+    {
+        OVRManager.InputFocusAcquired -= OnRoomInputFocusAcquired;
+    }
+
+    private void OnRoomInputFocusAcquired()
+    {
+        _inputReady = false;
+        if (_showingTitle) _coverInputSampled = false;
+        ShowRoomSetupCards();
+    }
+
+    private void LateUpdate()
+    {
+        if (!_cardsShown && !_showingTitle && _permissionGranted && !_sceneTransitionRequested && !_rescanning)
+            ShowRoomSetupCards();
+
+        if (_cardsShown && _cardView != null)
+            PositionRoomSetupCards();
     }
 
     private void Update()
     {
+        if (_sceneTransitionRequested || _rescanning) return;
+        if (_showingTitle)
+        {
+            if (_coverCanvas != null) UpdateCoverInput();
+            return;
+        }
+
+        if (!_inputReady)
+        {
+            _inputReady = !OVRInput.Get(RescanButton, OVRInput.Controller.LTouch) &&
+                          !OVRInput.Get(StartGameButton, OVRInput.Controller.RTouch) &&
+                          !ApplicationUtils.ReadKeyboardShortcut(KeyCode.Space, false);
+            if (_inputReady && _cardsShown)
+                Debug.Log("[Lobby] 房間設定輸入已啟用：右扳機確認，左扳機重新掃描。", this);
+            return;
+        }
+
         // Handle cases when the user does not granted scene data permission
         if (PermissionParent.activeSelf)
         {
-            if (OVRInput.GetDown(StartGameButton) || Input.GetKeyDown(KeyCode.Space))
+            if (OVRInput.GetDown(StartGameButton) || ApplicationUtils.ReadKeyboardShortcut(KeyCode.Space))
             {
+                _inputReady = false;
                 PlayHaptic(WINDOW_CLOSE_CLIP, StartGameButton);
                 RequestScenePermission();
             }
@@ -88,48 +237,117 @@ public class LobbyManager : MonoBehaviour
             if (_sceneLoader == null) _sceneLoader = GameSceneLoaderReference.GetComponent<SceneLoader>();
 
             // Handle notification where no scene model is present
-            if (OVRInput.GetDown(RescanButton) || Input.GetKeyDown(KeyCode.R))
+            if (OVRInput.GetDown(RescanButton) || ApplicationUtils.ReadKeyboardShortcut(KeyCode.R))
             {
                 PlayHaptic(WINDOW_CLOSE_CLIP, RescanButton);
-                _dataLoader.Rescan();
+                RescanRoom();
             }
+            return;
         }
 
         // If permission is granted and there is a scene model, show the lobby menu
-        if (InstructionsPrefab.activeSelf)
+        if (_cardsShown && InstructionsPrefab.activeInHierarchy)
         {
             if (_dataLoader == null) _dataLoader = SceneApiDataLoaderReference.GetComponent<SceneDataLoader>();
 
             if (_sceneLoader == null) _sceneLoader = GameSceneLoaderReference.GetComponent<SceneLoader>();
 
-            var rightTriggerPressed = OVRInput.GetDown(
-                OVRInput.RawButton.RIndexTrigger, OVRInput.Controller.RTouch);
-            var leftTriggerPressed = OVRInput.GetDown(
-                OVRInput.RawButton.LIndexTrigger, OVRInput.Controller.LTouch);
-
-            if (!_sceneTransitionRequested && rightTriggerPressed)
-            {
-                InstructionsPrefab.SetActive(false);
-                _sceneTransitionRequested = true;
-                PlayHaptic(WINDOW_CLOSE_CLIP, OVRInput.RawButton.RIndexTrigger);
-                SceneManager.LoadSceneAsync("GameScene");
-            }
-            else if (!_sceneTransitionRequested &&
-                     (leftTriggerPressed || Input.GetKeyDown(KeyCode.Space)))
-            {
-                InstructionsPrefab.SetActive(false);
-                _sceneTransitionRequested = true;
-                PlayHaptic(WINDOW_CLOSE_CLIP, leftTriggerPressed
-                    ? OVRInput.RawButton.LIndexTrigger
-                    : StartGameButton);
-                _sceneLoader.LoadScene();
-            }
-
-            if (OVRInput.GetDown(RescanButton) || Input.GetKeyDown(KeyCode.R))
+            if (OVRInput.GetDown(RescanButton, OVRInput.Controller.LTouch) || ApplicationUtils.ReadKeyboardShortcut(KeyCode.R))
             {
                 PlayHaptic(WINDOW_CLOSE_CLIP, RescanButton);
-                _dataLoader.Rescan();
+                RescanRoom();
             }
+            else if (OVRInput.GetDown(StartGameButton, OVRInput.Controller.RTouch) || ApplicationUtils.ReadKeyboardShortcut(KeyCode.Space))
+            {
+                InstructionsPrefab.SetActive(false);
+                _cardsShown = false;
+                _sceneTransitionRequested = true;
+                PlayHaptic(WINDOW_CLOSE_CLIP, StartGameButton);
+                _sceneLoader.LoadScene();
+            }
+        }
+    }
+
+    private void UpdateCoverInput()
+    {
+        var ovrReady = OVRManager.instance != null && OVRManager.instance.isActiveAndEnabled &&
+                       OVRManager.OVRManagerinitialized;
+        var connected = OVRInput.GetConnectedControllers();
+        if (_coverOvrReady != ovrReady || _coverConnectedControllers != connected)
+        {
+            _coverOvrReady = ovrReady;
+            _coverConnectedControllers = connected;
+            _coverInputSampled = false;
+            Debug.Log($"[Lobby Input] OVR ready={ovrReady}，connected={connected}，" +
+                      $"active={OVRInput.GetActiveController()}，focus={OVRManager.hasInputFocus}。", this);
+        }
+
+        var held = ovrReady
+            ? ReadCoverButtons(LeftCoverButtons, OVRInput.Controller.LTouch) |
+              ReadCoverButtons(RightCoverButtons, OVRInput.Controller.RTouch)
+            : OVRInput.RawButton.None;
+        var spaceHeld = ApplicationUtils.ReadKeyboardShortcut(KeyCode.Space, false);
+        if (!_coverInputSampled)
+        {
+            // Treat any button already held at entry as old input, including the returning left trigger.
+            _coverHeldButtons = held;
+            _coverSpaceHeld = spaceHeld;
+            _coverInputSampled = true;
+            Debug.Log($"[Lobby Input] 封面開始接受新按鍵。須先放開的按鍵={held}，Space={spaceHeld}；" +
+                      $"控制器阻擋條件={(ovrReady ? "無" : "OVRManager 未就緒")}。", this);
+            return;
+        }
+
+        var released = _coverHeldButtons & ~held;
+        var pressed = held & ~_coverHeldButtons;
+        var spacePressed = spaceHeld && !_coverSpaceHeld;
+        if (released != OVRInput.RawButton.None || (_coverSpaceHeld && !spaceHeld))
+            Debug.Log($"[Lobby Input] 封面按鍵已放開：{released}，Space={_coverSpaceHeld && !spaceHeld}。", this);
+        _coverHeldButtons = held;
+        _coverSpaceHeld = spaceHeld;
+
+        if (pressed == OVRInput.RawButton.None && !spacePressed) return;
+
+        Debug.Log($"[Lobby Input] 偵測到新按鍵={pressed}，Space={spacePressed}。封面關閉。", this);
+        _showingTitle = false;
+        _inputReady = false;
+        _coverCanvas.gameObject.SetActive(false);
+        Destroy(_coverCanvas.gameObject);
+        StartRoomSetup();
+    }
+
+    private static OVRInput.RawButton ReadCoverButtons(OVRInput.RawButton[] buttons, OVRInput.Controller controller)
+    {
+        var held = OVRInput.RawButton.None;
+        foreach (var button in buttons)
+            if (OVRInput.Get(button, controller)) held |= button;
+        return held;
+    }
+
+    private async void RescanRoom()
+    {
+        _rescanning = true;
+        _inputReady = false;
+        try
+        {
+            var scanCompleted = await _dataLoader.RequestRoomScan();
+            if (this != null && scanCompleted)
+            {
+                _sceneTransitionRequested = true;
+                ReloadLobby();
+            }
+            else if (this != null)
+            {
+                Debug.LogWarning("[Lobby] Space Setup 未完成，左扳機可重試。", this);
+            }
+        }
+        catch (System.Exception error)
+        {
+            Debug.LogException(error);
+        }
+        finally
+        {
+            if (this != null) _rescanning = false;
         }
     }
 
@@ -158,6 +376,10 @@ public class LobbyManager : MonoBehaviour
     /// </summary>
     public void OnNoSceneModelAvailable()
     {
+        StopRoomLoadWatchdog();
+        Debug.LogWarning("[Lobby] 無法載入有效的 MR 房間資料，請重新掃描房間。", this);
+        _roomModelLoaded = false;
+        _cardsShown = false;
         PermissionParent.SetActive(false);
         PermissionDontAskAgain.SetActive(false);
         InstructionsPrefab.SetActive(false);
@@ -166,10 +388,14 @@ public class LobbyManager : MonoBehaviour
 
     public void OnNewSceneModelAvailable()
     {
-        PermissionParent.SetActive(false);
-        PermissionDontAskAgain.SetActive(false);
-        InstructionsPrefab.SetActive(true); // Set this to true
-        NoSceneModelParent.SetActive(false);
+        ShowRoomSetupCards();
+    }
+
+    private void OnRoomDataLoaded(Transform _)
+    {
+        _roomModelLoaded = true;
+        Debug.Log("[Lobby] 已收到 SceneDataLoaded。", this);
+        ShowRoomSetupCards();
     }
 
     /// <summary>
@@ -194,10 +420,23 @@ public class LobbyManager : MonoBehaviour
         }
     }
 
-    private void OnWorldAligned()
+    private IEnumerator WaitForRoomLoad()
     {
-        _sceneReady = true;
-        ShowInstructions();
+        yield return new WaitForSecondsRealtime(RoomLoadTimeout);
+        _roomLoadWatchdog = null;
+        if (!_cardsShown)
+        {
+            Debug.LogError($"[Lobby] 房間設定初始化逾時，roomReady={_roomModelLoaded}, " +
+                           $"cameraReady={CameraRig.Instance != null || Camera.main != null}。", this);
+            OnNoSceneModelAvailable();
+        }
+    }
+
+    private void StopRoomLoadWatchdog()
+    {
+        if (_roomLoadWatchdog == null) return;
+        StopCoroutine(_roomLoadWatchdog);
+        _roomLoadWatchdog = null;
     }
 
     /// <summary>
@@ -206,23 +445,70 @@ public class LobbyManager : MonoBehaviour
     private void ActOnPermissionGranted()
     {
         _permissionGranted = true;
+        if (_showingTitle) return;
+        if (!_roomModelLoaded && _roomLoadWatchdog == null)
+            _roomLoadWatchdog = StartCoroutine(WaitForRoomLoad());
         SceneApiDataLoaderReference.SetActive(true);// Set this to true
         GameSceneLoaderReference.SetActive(true);// Set this to true
 
-        ShowInstructions();
+        Debug.Log($"[Lobby] 空間權限就緒。房間資料已載入={_dataLoader.TryGetLoadedSceneRoot(out _)}。", this);
+        ShowRoomSetupCards();
     }
 
-    private void ShowInstructions()
+    private void ShowRoomSetupCards()
     {
-        if (!_sceneReady || !_permissionGranted)
+        if (_showingTitle || !_permissionGranted || _sceneTransitionRequested || _rescanning ||
+            _cardsShown || _invalidCardConfiguration)
+            return;
+
+        if (!_roomModelLoaded && !_dataLoader.TryGetLoadedSceneRoot(out _)) return;
+        _roomModelLoaded = true;
+        _cardView = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : Camera.main?.transform;
+        if (_cardView == null) return;
+
+        if (InstructionsPrefab.transform.childCount != 2 ||
+            !InstructionsPrefab.transform.GetChild(0).TryGetComponent<Canvas>(out var firstCanvas) ||
+            !InstructionsPrefab.transform.GetChild(1).TryGetComponent<Canvas>(out var secondCanvas))
         {
+            Debug.LogError("[Lobby] 房間設定 Prefab 缺少原有的兩個 Canvas。", this);
+            _invalidCardConfiguration = true;
+            OnNoSceneModelAvailable();
             return;
         }
 
+        Debug.Log("[Lobby] 開始顯示房間設定字卡。", this);
         PermissionParent.SetActive(false);
         PermissionDontAskAgain.SetActive(false);
-        InstructionsPrefab.SetActive(true);// Set this to true
         NoSceneModelParent.SetActive(false);
+        PositionRoomSetupCards();
+        MRForegroundUI.Apply(InstructionsPrefab);
+        firstCanvas.enabled = true;
+        secondCanvas.enabled = true;
+        firstCanvas.gameObject.SetActive(true);
+        secondCanvas.gameObject.SetActive(true);
+        InstructionsPrefab.SetActive(true);
+        _cardsShown = true;
+        _inputReady = false;
+        StopRoomLoadWatchdog();
+        LogCardState(firstCanvas);
+        LogCardState(secondCanvas);
+        Debug.Log("[Lobby] 字卡顯示完成，等待控制器放開。", this);
+    }
+
+    private void PositionRoomSetupCards()
+    {
+        var cards = InstructionsPrefab.transform;
+        MRForegroundUI.PositionCard(cards, _cardView);
+        cards.GetChild(0).SetLocalPositionAndRotation(new Vector3(CardOffset, 0f, 0f), Quaternion.identity);
+        cards.GetChild(1).SetLocalPositionAndRotation(new Vector3(-CardOffset, 0f, 0f), Quaternion.identity);
+    }
+
+    private static void LogCardState(Canvas card)
+    {
+        var modal = card.transform.Find("Modal");
+        Debug.Log($"[Lobby] 字卡 {card.name}: active={card.gameObject.activeInHierarchy}, " +
+                  $"canvas={card.enabled}, modal={modal != null && modal.gameObject.activeInHierarchy}, " +
+                  $"world={card.transform.position:F3}, scale={card.transform.lossyScale:F4}。", card);
     }
 
     /// <summary>

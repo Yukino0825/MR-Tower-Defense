@@ -59,13 +59,16 @@ namespace PhantoUtils
             else if (_instance != this)
             {
                 Debug.LogWarning($"An instance of {typeof(T)} already exists, destroying this instance.");
-                Destroy(this);
+                RemoveDuplicate();
             }
         }
 
+        protected virtual void RemoveDuplicate() => Destroy(this);
+
         protected virtual void OnDestroy()
         {
-            _instance = null;
+            // A duplicate from the incoming scene must not clear the surviving instance.
+            if (_instance == this) _instance = null;
         }
 
         private static void InitializeSingleton()

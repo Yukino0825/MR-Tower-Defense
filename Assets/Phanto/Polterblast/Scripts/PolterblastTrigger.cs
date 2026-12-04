@@ -107,7 +107,8 @@ public class PolterblastTrigger : MonoBehaviour
 
     private void Update()
     {
-        if (OVRInput.Get(triggerButton) || automaticEnabled)
+        if (Phantom.PhantomManager.Instance is not { GameplayInputBlocked: true } &&
+            (OVRInput.Get(triggerButton) || automaticEnabled))
             _triggerPulled = true;
         else
             _triggerPulled = false;

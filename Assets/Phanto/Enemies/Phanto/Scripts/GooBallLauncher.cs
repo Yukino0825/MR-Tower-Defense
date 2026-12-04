@@ -17,7 +17,7 @@ public class GooBallLauncher : MonoBehaviour
     private void Update()
     {
         // Spawn the GooBall if pressing the trigger button.
-        if (OVRInput.GetDown(_triggerButton) || Input.GetKeyDown(KeyCode.T))
+        if (OVRInput.GetDown(_triggerButton) || PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.T))
         {
             var newGooBall = Instantiate(gooBallPrefab, transform.position, Quaternion.identity);
             newGooBall.GetComponent<Rigidbody>().AddForce(transform.forward * force);

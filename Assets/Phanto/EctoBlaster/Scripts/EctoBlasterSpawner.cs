@@ -89,13 +89,14 @@ namespace Phantom.EctoBlaster.Scripts
         private HapticClipPlayer _placeDownHapticPlayer;
         private HapticClipPlayer _pickUpHapticPlayer;
         private bool _isVisible;
+        private bool _previewSuppressed;
 
         IEnumerator Start()
         {
             _blasterPreview = Instantiate(blasterPreviewPrefab, transform);
-            _blasterPreview.SetActive(true);
+            _blasterPreview.SetActive(false);
             _blasterRangeIndicator = Instantiate(blasterRangeIndicatorPrefab, transform);
-            _blasterRangeIndicator.SetActive(true);
+            _blasterRangeIndicator.SetActive(false);
             _rangeIndicator = _blasterRangeIndicator.GetComponentInChildren<EctoBlasterRangeIndicator>();
 
             _placeDownHapticPlayer = new HapticClipPlayer(placeDownHaptic);
@@ -182,6 +183,19 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void Update()
         {
+            if (PhantomManager.Instance is { GameplayInputBlocked: true })
+            {
+                HidePlacementPreview();
+                _previewSuppressed = true;
+                return;
+            }
+
+            if (_previewSuppressed)
+            {
+                _previewSuppressed = false;
+                ToggleVisibility(_isVisible);
+            }
+
             if (_isVisible)
             {
                 // Perform the raycast from the controller
@@ -262,15 +276,11 @@ namespace Phantom.EctoBlaster.Scripts
         private void ToggleVisibility(bool visible)
         {
             _isVisible = visible;
-            if (!_isVisible)
+            if (!_isVisible || PhantomManager.Instance is { GameplayInputBlocked: true })
             {
                 if (_blaster != null)
                     _blaster.SetActive(false);
-                if (_blasterPreview != null)
-                    _blasterPreview.SetActive(false);
-                if (_blasterRangeIndicator != null)
-                    _blasterRangeIndicator.SetActive(false);
-                trajectoryLine.Hide();
+                HidePlacementPreview();
             }
             else
             {
@@ -281,8 +291,14 @@ namespace Phantom.EctoBlaster.Scripts
 
                 _blasterPreview.SetActive(true);
                 _blasterRangeIndicator.SetActive(true);
-                trajectoryLine.Show();
             }
+        }
+
+        private void HidePlacementPreview()
+        {
+            if (_blasterPreview != null) _blasterPreview.SetActive(false);
+            if (_blasterRangeIndicator != null) _blasterRangeIndicator.SetActive(false);
+            trajectoryLine.Hide();
         }
 
 #if UNITY_EDITOR

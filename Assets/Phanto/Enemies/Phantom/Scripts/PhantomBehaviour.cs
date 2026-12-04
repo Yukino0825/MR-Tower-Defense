@@ -344,6 +344,14 @@ namespace Phantom
 
         private void CheckForTargets()
         {
+            var manager = PhantomManager.Instance;
+            if (manager != null && manager.DefenseTarget != null && manager.DefenseCombatActive && _onGround)
+            {
+                SetCrystalTarget(manager.DefenseTarget);
+                SwitchState(StateID.CrystalChase);
+                return;
+            }
+
             var winCondition = phantomController.WinCondition;
 
             switch (winCondition)
@@ -504,6 +512,13 @@ namespace Phantom
                     // this state shouldn't do anything except select a crystal.
                     break;
                 case CrystalChase crystalChase:
+                    if (CurrentTarget != null && PhantomManager.Instance?.DefenseTarget == CurrentTarget)
+                    {
+                        if (IsInDefenseMeleeRange()) SwitchState(StateID.DirectAttack);
+                        else SwitchToRoamState();
+                        break;
+                    }
+
                     // close enough to attack?
                     target = _currentDestination.GetValueOrDefault(CurrentTarget.Position);
 
@@ -615,9 +630,24 @@ namespace Phantom
         private void AttackComplete(IEnemyState<PhantomBehaviour> attack)
         {
             phantomController.AttackAnimation();
-            CurrentTarget.TakeDamage(1.0f);
+            var manager = PhantomManager.Instance;
+            if (manager != null && manager.DefenseTarget != null && CurrentTarget == manager.DefenseTarget)
+            {
+                if (e.Health > 0f && IsInDefenseMeleeRange())
+                    manager.DamageDefenseCrystal(manager.DefenseTarget, false);
+            }
+            else
+            {
+                CurrentTarget.TakeDamage(1.0f);
+            }
 
             if (playSounds && _sfxManagerReady) _sfxManager.PlayPhantomLaughVo(Position);
+        }
+
+        private bool IsInDefenseMeleeRange()
+        {
+            return CurrentTarget is CrystalChaseTarget target && target.Valid &&
+                (target.ClosestSurfacePoint(HeadPosition) - HeadPosition).sqrMagnitude <= meleeRange * meleeRange;
         }
 
         private void SpitAtTarget(IEnemyState<PhantomBehaviour> attack)

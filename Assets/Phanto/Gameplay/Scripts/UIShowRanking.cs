@@ -17,7 +17,7 @@ public class UIShowRanking : MonoBehaviour
 
     private void Update()
     {
-        if (OVRInput.GetDown(changeGameButton) || Input.GetKeyDown(KeyCode.R))
+        if (OVRInput.GetDown(changeGameButton) || PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(KeyCode.R))
         {
             rankingPopup.SetActive(true);
             rankingPopupText.text = uIGameplayTimeManager.GetRanking();

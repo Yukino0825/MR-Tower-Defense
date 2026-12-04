@@ -5,179 +5,42 @@ using System;
 using System.Collections;
 using Oculus.Haptics;
 using Phanto.Audio.Scripts;
-using Phantom;
+using Phantom.Environment.Scripts;
+using PhantoUtils;
 using PhantoUtils.VR;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Assertions;
-using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Manages the Tutorial Pages
+/// Shows the game menu after the tutorial scene has loaded its room data.
 /// </summary>
 [MetaCodeSample("Phanto")]
 public class TutorialManager : MonoBehaviour
 {
     public const KeyCode ACTION_KEY = KeyCode.Alpha1;
     private const KeyCode ACTION2_KEY = KeyCode.Alpha2;
-
-    private static readonly OVRInput.RawButton[] touchContinueButtons =
-    {
-        OVRInput.RawButton.A, OVRInput.RawButton.B, OVRInput.RawButton.X, OVRInput.RawButton.Y,
-        OVRInput.RawButton.LIndexTrigger, OVRInput.RawButton.RIndexTrigger,
-        OVRInput.RawButton.LHandTrigger, OVRInput.RawButton.RHandTrigger,
-        OVRInput.RawButton.LThumbstick, OVRInput.RawButton.RThumbstick,
-        OVRInput.RawButton.Start
-    };
-
     private const string WINDOW_CLOSE_CLIP = "WindowClose";
-    private const string PLAYERPREF_TURORIAL_KEY = "Tutorial";
-    private const string GAME_SCENE_NAME = "GameScene";
 
-    [Header("Global configuration")]
-    [SerializeField]
-    private float startDelayTime = 1.5f;
-
-    [SerializeField] private float changeDelayTime = 1.0f;
+    [SerializeField] private float startDelayTime = 1.5f;
     [SerializeField] private TutorialPageData[] tutorialPages;
-
-    [Space(10)]
-    [Header("Page configuration")]
-    [SerializeField]
-    private float overrideEnableAnimTime = 0.15f;
-
+    [SerializeField] private float overrideEnableAnimTime = 0.15f;
     [SerializeField] private float overrideEnableAnimScale = 0.5f;
     [SerializeField] private float overrideButtonBlinkTime = 0.2f;
-
-    [Space(10)]
-    [Header("Audio configuration")]
-    [SerializeField]
-    private PhantoGooSfxManager soundManager;
-
+    [SerializeField] private PhantoGooSfxManager soundManager;
     [SerializeField] private AudioSource showPageSound;
-    [SerializeField] private AudioSource hidePageSound;
-    [SerializeField] private AudioSource tutorialCompletedSound;
-
-    [Space(10)]
-    [Header("Debug configuration")]
-    [SerializeField]
-    private bool showDebug;
-
     [SerializeField] private GameObject modalDebug;
-    [SerializeField] private TextMeshProUGUI phantomsDebugModal;
-    [SerializeField] private TextMeshProUGUI completeDebugModal;
-
     [SerializeField] private HapticCollection uiHaptics;
 
-    [SerializeField] private UnityEvent<int, bool> showTutorialPage;
+    [Header("Welcome card layout")]
+    [SerializeField, Min(0.1f)] private float welcomeCardDistance = MRForegroundUI.RoomCardDistance;
+    [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.2f;
 
-    private int currentPage = -1;
-    private int currentTries;
-    private bool isCompleted;
-
-    private Transform head;
-
-    private TutorialPhantomManager _phantomManager;
-    private GameplaySettingsManager _gameplaySettingsManager;
-
-    private void Awake()
-    {
-        isCompleted = CheckTutorialCompleted();
-    }
-
-    private IEnumerator Start()
-    {
-        do
-        {
-            _phantomManager = PhantomManager.Instance as TutorialPhantomManager;
-            yield return null;
-        } while (_phantomManager == null);
-
-        CleanTutorial();
-        // Debug ----------
-        if (modalDebug) modalDebug.SetActive(showDebug);
-        // ----------
-
-        while (CameraRig.Instance == null)
-        {
-            yield return null;
-        }
-
-        head = CameraRig.Instance.CenterEyeAnchor;
-
-        PhantoGooSfxManager.Instance.StartTutorialMusic();
-
-        _gameplaySettingsManager = GameplaySettingsManager.Instance;
-        Assert.IsNotNull(_gameplaySettingsManager);
-    }
-
-    private void Update()
-    {
-        if (IsVisiblePage())
-        {
-            var page = tutorialPages[currentPage];
-            if (!page.waitForPhantoms)
-            {
-                // Regular tutorial page
-                if (page.pageUI.GetComponent<TutorialContinueButton>().GetButtonActive())
-                {
-                    if (isCompleted && (OVRInput.GetDown(page.actionButton2) || LegacyKeyDown(ACTION2_KEY)))
-                    {
-                        PlayHaptic(WINDOW_CLOSE_CLIP, page.actionButton2);
-                        OnTutorialComplete();
-                        return;
-                    }
-
-                    var pressedButton = OVRInput.GetDown(page.actionButton)
-                        ? page.actionButton
-                        : GetPressedTouchButton();
-                    if (pressedButton != OVRInput.RawButton.None || LegacyKeyDown(ACTION_KEY))
-                    {
-                        if (pressedButton != OVRInput.RawButton.None) PlayHaptic(WINDOW_CLOSE_CLIP, pressedButton);
-                        currentTries++;
-                        if (showDebug && completeDebugModal) completeDebugModal.text = currentTries.ToString();
-
-                        if (currentTries > page.completeTries)
-                        {
-                            SetNextTutorial();
-                        }
-                    }
-                }
-            }
-            else
-            {
-                // Waiting for Phatoms hidden page
-                if (_phantomManager.MobTutorialComplete)
-                {
-                    page.waitForPhantoms = false;
-                    SetNextTutorial();
-                }
-                else if (phantomsDebugModal)
-                {
-                    // Debug ----
-                    if (showDebug) phantomsDebugModal.text = $"{_phantomManager.ActivePhantoms.Count:00}";
-                    // ----------
-                }
-            }
-        }
-    }
-
-    #region public functions
-
-    public void OnSceneDataLoaded()
-    {
-        if (currentPage == -1)
-        {
-            if (isCompleted)
-                currentPage = 0;
-            else
-                currentPage = 1;
-            StartCoroutine(SetTutorialDelayed(startDelayTime));
-        }
-    }
-
-    #endregion
+    private TutorialContinueButton _menuButton;
+    private Transform _menuCanvas;
+    private SceneDataLoader _sceneDataLoader;
+    private bool _menuScheduled;
+    private bool _inputReady;
+    private bool _sceneTransitionRequested;
 
     [Serializable]
     public struct TutorialPageData
@@ -191,165 +54,108 @@ public class TutorialManager : MonoBehaviour
         public int completeTries;
     }
 
-    #region private functions
-
-    private void CleanTutorial()
+    private void Awake()
     {
-        currentPage = -1;
         foreach (var page in tutorialPages)
-            if (page.pageUI != null)
-            {
-                page.pageUI.SetActive(false);
-                page.pageUI.GetComponent<TutorialContinueButton>().SetAnimationTime(overrideEnableAnimTime);
-                page.pageUI.GetComponent<TutorialContinueButton>().SetButtonScale(overrideEnableAnimScale);
-                page.pageUI.GetComponent<TutorialContinueButton>().SetButtonBlinkTime(overrideButtonBlinkTime);
-            }
+            if (page.pageUI != null) page.pageUI.SetActive(false);
 
-        ActivateMobTutorial(false);
+        if (modalDebug != null) modalDebug.SetActive(false);
+
+        _menuButton = tutorialPages[0].pageUI.GetComponent<TutorialContinueButton>();
+        _menuButton.SetAnimationTime(overrideEnableAnimTime);
+        _menuButton.SetButtonScale(overrideEnableAnimScale);
+        _menuButton.SetButtonBlinkTime(overrideButtonBlinkTime);
+        var canvas = _menuButton.GetComponentInParent<Canvas>(true);
+        _menuCanvas = canvas.transform;
+        if (canvas.TryGetComponent<SoftParent>(out var handFollow))
+            handFollow.enabled = false;
+
+        _menuCanvas.localScale *= welcomeCardScaleMultiplier;
+        MRForegroundUI.Apply(_menuButton.gameObject);
+
+        _sceneDataLoader = FindAnyObjectByType<SceneDataLoader>();
+        if (_sceneDataLoader != null)
+            _sceneDataLoader.NoSceneModelAvailable.AddListener(ReturnForMissingRoom);
     }
 
-    private void SetNextTutorial()
+    private void OnDestroy()
     {
-        currentTries = 0;
-        if (currentPage < tutorialPages.Length)
+        if (_sceneDataLoader != null)
+            _sceneDataLoader.NoSceneModelAvailable.RemoveListener(ReturnForMissingRoom);
+    }
+
+    private void ReturnForMissingRoom()
+    {
+        if (_sceneTransitionRequested) return;
+        _sceneTransitionRequested = true;
+        LobbyManager.ReloadLobby();
+    }
+
+    private IEnumerator Start()
+    {
+        yield return new WaitUntil(() => PhantoGooSfxManager.Instance != null);
+        PhantoGooSfxManager.Instance.StartTutorialMusic();
+    }
+
+    public void OnSceneDataLoaded()
+    {
+        if (_menuScheduled) return;
+        _menuScheduled = true;
+        StartCoroutine(ShowMenu());
+    }
+
+    private IEnumerator ShowMenu()
+    {
+        yield return new WaitForSeconds(startDelayTime);
+        _menuButton.gameObject.SetActive(true);
+        if (showPageSound != null) showPageSound.Play();
+    }
+
+    private void LateUpdate()
+    {
+        if (!_menuButton.isActiveAndEnabled) return;
+
+        var head = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : Camera.main?.transform;
+        if (head != null)
+            MRForegroundUI.PositionCard(_menuCanvas, head, upright: true,
+                distance: welcomeCardDistance, verticalOffset: 0f);
+    }
+
+    private void Update()
+    {
+        if (_sceneTransitionRequested || !_menuButton.isActiveAndEnabled || !_menuButton.GetButtonActive()) return;
+
+        if (!_inputReady)
         {
-            SetTutorialPage(false);
-            currentPage++;
-            StartCoroutine(SetTutorialDelayed(changeDelayTime));
+            _inputReady = !OVRInput.Get(OVRInput.RawButton.Any, OVRInput.Controller.LTouch) &&
+                          !OVRInput.Get(OVRInput.RawButton.Any, OVRInput.Controller.RTouch);
+            return;
+        }
+
+        var menu = tutorialPages[0];
+        if (OVRInput.GetDown(menu.actionButton2, OVRInput.Controller.RTouch) ||
+            ApplicationUtils.ReadKeyboardShortcut(ACTION2_KEY))
+        {
+            BeginTransition(Controller.Right);
+            SceneManager.LoadSceneAsync("GameScene");
+        }
+        else if (OVRInput.GetDown(menu.actionButton, OVRInput.Controller.LTouch) ||
+                 ApplicationUtils.ReadKeyboardShortcut(ACTION_KEY))
+        {
+            Debug.Log("[WelcomeMenu] 左扳機：返回大廳。", this);
+            BeginTransition(Controller.Left);
+            LobbyManager.ReloadLobby();
         }
     }
 
-    private void SetTutorialPage(bool visible)
+    private void BeginTransition(Controller controller)
     {
-        if (IsValidPage())
-        {
-            if (tutorialPages[currentPage].pageUI != null)
-            {
-                tutorialPages[currentPage].pageUI.SetActive(visible);
-                if (visible)
-                    PlaySound(showPageSound);
-                else
-                    PlaySound(hidePageSound);
-            }
-
-            var waveSettings = _gameplaySettingsManager.GetWaveSettings(currentPage);
-
-            tutorialPages[currentPage].visible = visible;
-            ActivateMobTutorial(tutorialPages[currentPage].waitForPhantoms && visible, waveSettings.winCondition);
-
-            // Stop music at the end of the Tutorial
-            if (currentPage + 1 == tutorialPages.Length)
-            {
-                // Stop music
-                if (CheckSoundManager())
-                {
-                    soundManager.StopMusic(true);
-                    tutorialCompletedSound.Play();
-                }
-
-                return;
-            }
-
-            showTutorialPage?.Invoke(currentPage, visible);
-        }
-        else if (visible && currentPage >= tutorialPages.Length)
-        {
-            // Tutorial completed
-            OnTutorialComplete();
-        }
-    }
-
-    private void PlaySound(AudioSource sound)
-    {
-        if (sound) sound.Play();
-    }
-
-    private bool IsValidPage()
-    {
-        return currentPage >= 0 && currentPage < tutorialPages.Length;
-    }
-
-    private bool IsVisiblePage()
-    {
-        if (IsValidPage()) return tutorialPages[currentPage].visible;
-        return false;
-    }
-
-    private static OVRInput.RawButton GetPressedTouchButton()
-    {
-        // Check each button separately so another held button cannot mask a new press.
-        foreach (var button in touchContinueButtons)
-        {
-            if (OVRInput.GetDown(button, OVRInput.Controller.Touch))
-            {
-                return button;
-            }
-        }
-
-        return OVRInput.RawButton.None;
-    }
-
-    private static bool LegacyKeyDown(KeyCode key)
-    {
-#if ENABLE_LEGACY_INPUT_MANAGER
-        return Input.GetKeyDown(key);
-#else
-        return false;
-#endif
-    }
-
-    private IEnumerator SetTutorialDelayed(float waitTime)
-    {
-        yield return new WaitForSeconds(waitTime);
-        SetTutorialPage(true);
-    }
-
-    private void ActivateMobTutorial(bool visible,
-        GameplaySettings.WinCondition winCondition = GameplaySettings.WinCondition.DefeatAllPhantoms)
-    {
-        _phantomManager.ActivateMobTutorial(visible, winCondition);
-    }
-
-    private void OnTutorialComplete()
-    {
-        if (CheckSoundManager()) soundManager.StopMusic(true);
-        // save in playerpref
-        PlayerPrefs.SetInt(PLAYERPREF_TURORIAL_KEY, 1);
-        // load game scene
-        SceneManager.LoadSceneAsync(GAME_SCENE_NAME);
-    }
-
-    private bool CheckTutorialCompleted()
-    {
-        // check if tutorial has been completed
-        return PlayerPrefs.GetInt(PLAYERPREF_TURORIAL_KEY) == 1;
-    }
-
-    private bool CheckSoundManager()
-    {
-        if (!soundManager) soundManager = FindAnyObjectByType<PhantoGooSfxManager>();
-        return soundManager != null;
-    }
-
-    private void PlayHaptic(string clip, OVRInput.RawButton button)
-    {
-        if (uiHaptics != null && uiHaptics.TryGetPlayer(clip, out var player))
-        {
-            var controller = Controller.Right;
-
-            if ((button & (OVRInput.RawButton.LHandTrigger
-                           | OVRInput.RawButton.LIndexTrigger
-                           | OVRInput.RawButton.X
-                           | OVRInput.RawButton.Y
-                           | OVRInput.RawButton.Start
-                           | OVRInput.RawButton.LThumbstick)) != 0)
-            {
-                controller = Controller.Left;
-            }
-
+        _sceneTransitionRequested = true;
+        if (uiHaptics != null && uiHaptics.TryGetPlayer(WINDOW_CLOSE_CLIP, out var player))
             player.Play(controller);
-        }
+
+        if (soundManager == null) soundManager = FindAnyObjectByType<PhantoGooSfxManager>();
+        if (soundManager != null) soundManager.StopMusic(true);
     }
 
-    #endregion
 }

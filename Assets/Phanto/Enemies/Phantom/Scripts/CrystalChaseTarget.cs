@@ -29,6 +29,8 @@ public class CrystalChaseTarget : PhantomChaseTarget, ICrystalTarget
 
     public override void TakeDamage(float f)
     {
+        if (Phantom.PhantomManager.Instance?.DefenseTarget == this) return;
+
         // decrement hit points and eventually shatter (defeat condition?)
         _currentHealth -= f;
 
@@ -41,5 +43,10 @@ public class CrystalChaseTarget : PhantomChaseTarget, ICrystalTarget
     public override Vector3 GetAttackPoint()
     {
         return attackPoint.position;
+    }
+
+    public Vector3 ClosestSurfacePoint(Vector3 point)
+    {
+        return _colliders.Length > 0 ? _colliders[0].ClosestPoint(point) : Position;
     }
 }

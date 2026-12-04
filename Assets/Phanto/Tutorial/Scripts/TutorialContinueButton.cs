@@ -109,7 +109,7 @@ public class TutorialContinueButton : MonoBehaviour
 
     private void CheckButtonAction()
     {
-        if (useButtonAction && (OVRInput.GetDown(restartGameButton) || Input.GetKeyDown(TutorialManager.ACTION_KEY)))
+        if (useButtonAction && (OVRInput.GetDown(restartGameButton) || PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(TutorialManager.ACTION_KEY)))
         {
             SceneManager.LoadSceneAsync(RESTART_SCENE);
         }
