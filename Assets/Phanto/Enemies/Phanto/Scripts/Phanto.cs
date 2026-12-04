@@ -27,10 +27,10 @@ namespace Phanto
         public static readonly int spitParamId = Animator.StringToHash(SPIT_PARAM);
         public static readonly int hitParamId = Animator.StringToHash(HIT_PARAM);
 
-        private static readonly Vector3[] trailDirs = new Vector3[MAX_TRAILS];
-        private static readonly float[] trailTargetAngs = new float[MAX_TRAILS];
-        private static readonly Vector3[] trailTargetDirs = new Vector3[MAX_TRAILS];
-        private static readonly Vector3[] trailLastHits = new Vector3[MAX_TRAILS];
+        private readonly Vector3[] trailDirs = new Vector3[MAX_TRAILS];
+        private readonly float[] trailTargetAngs = new float[MAX_TRAILS];
+        private readonly Vector3[] trailTargetDirs = new Vector3[MAX_TRAILS];
+        private readonly Vector3[] trailLastHits = new Vector3[MAX_TRAILS];
         private static readonly Vector3 forwardDown = (Vector3.forward + Vector3.down).normalized;
 
         [Tooltip("The reference to the GooBall prefab.")]
@@ -50,10 +50,15 @@ namespace Phanto
         private PhantoLightEffect _phantoLightEffect;
         private SkinnedMeshRenderer[] _skinnedMeshRenderers;
         private Enemy enemy;
+        private OriginCrystal _defenseOrigin;
+        private ParticleSystem _defenseAppearance;
+        private PhantoRandomOneShotSfxBehavior _defenseAppearVoice;
+        private PhantoRandomOneShotSfxBehavior _defenseDefeatVoice;
 
         public int Wave => settingsManager.Wave;
 
         public GameObject GooBallPrefab => gooBallPrefab;
+        internal bool CanBeTargeted => isActiveAndEnabled && enemy != null && enemy.Health > 0f && !enemy.invulnerable;
 
         private PoolManagerSingleton poolManager;
 
@@ -62,20 +67,25 @@ namespace Phanto
             enemy = GetComponent<Enemy>();
             _damageables = GetComponents<IDamageable>();
             _skinnedMeshRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
-            StartCoroutine(GetShadow());
         }
+
+        private void OnEnable() => StartCoroutine(GetShadow());
 
         private void Start()
         {
             poolManager = PoolManagerSingleton.Instance;
         }
 
-        private void OnDestroy()
+        private void OnDisable()
         {
             if (_phantoLightEffect != null)
             {
                 _phantoLightEffect.Unregister(transform);
             }
+            if (_defenseAppearance != null)
+                _defenseAppearance.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_defenseAppearVoice != null) _defenseAppearVoice.StopPlayback();
+            if (_defenseDefeatVoice != null) _defenseDefeatVoice.StopPlayback();
         }
 
         private void OnParticleCollision(GameObject other)
@@ -193,6 +203,58 @@ namespace Phanto
         public void Show(bool visible = true)
         {
             gameObject.SetActive(visible);
+        }
+
+        internal void SpawnForDefense(OriginCrystal origin, float healthMultiplier, ParticleSystem appearance)
+        {
+            _defenseOrigin = origin;
+            GetComponent<Enemy>().HealthMultiplier = healthMultiplier;
+            transform.position = DefenseSpawnPosition();
+            Show();
+
+            if (_defenseAppearance == null && appearance != null)
+                _defenseAppearance = Instantiate(appearance, transform);
+            if (_defenseAppearVoice == null && PhantoGooSfxManager.Instance != null)
+                PhantoGooSfxManager.Instance.CreateDefenseVoices(transform, out _defenseAppearVoice,
+                    out _defenseDefeatVoice);
+
+            GetComponent<PhantoBehaviour>().ResetForDefenseWave();
+            PlayDefenseAppearance();
+        }
+
+        internal void ReturnFromDefense()
+        {
+            Hide();
+            _defenseOrigin = null;
+        }
+
+        internal bool TryRecoverAtDefenseOrigin()
+        {
+            if (_defenseOrigin == null) return false;
+            enemy.rigidbody.position = DefenseSpawnPosition();
+            PlayDefenseAppearance();
+            return true;
+        }
+
+        internal void PlayDefeatVoice()
+        {
+            if (_defenseDefeatVoice != null)
+                _defenseDefeatVoice.PlaySfxAtPosition(transform.position);
+            else
+                PhantoGooSfxManager.Instance.PlayPhantoDieVo(transform.position);
+        }
+
+        private Vector3 DefenseSpawnPosition() => _defenseOrigin.Position + Vector3.up * 0.75f;
+
+        private void PlayDefenseAppearance()
+        {
+            if (_defenseAppearance != null)
+            {
+                _defenseAppearance.transform.position = DefenseSpawnPosition();
+                _defenseAppearance.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                _defenseAppearance.Play(true);
+            }
+            if (_defenseAppearVoice != null) _defenseAppearVoice.PlaySfxAtPosition(DefenseSpawnPosition());
         }
 
         public void Hide()

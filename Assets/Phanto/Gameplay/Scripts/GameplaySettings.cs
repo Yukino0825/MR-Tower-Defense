@@ -24,7 +24,20 @@ public class GameplaySettings : ScriptableObject
 
     // Current settings accessor
     public WaveSettings CurrentWaveSettings => waveSettings[_manager.Wave];
-    public PhantoSetting CurrentPhantoSetting => PhantoSettingsList[_manager.Wave];
+    public PhantoSetting CurrentPhantoSetting
+    {
+        get
+        {
+            var index = _manager.Wave;
+            var setting = waveSettings[index].phantoSetting;
+            if (_manager.gameObject.scene.name != "GameScene") return setting;
+
+            // Former ground-only rounds have disabled flying profiles with zeroed AI timings.
+            while (!setting.isEnabled && index > 0)
+                setting = waveSettings[--index].phantoSetting;
+            return setting;
+        }
+    }
     public PhantomSetting CurrentPhantomSetting => PhantomSettingsList[_manager.Wave];
     public GuiSettings CurrentGuiSetting => GuiSettingsList[_manager.Wave];
 

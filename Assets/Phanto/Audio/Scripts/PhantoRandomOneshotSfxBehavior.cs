@@ -64,6 +64,12 @@ namespace Phanto.Audio.Scripts
             PlaySfx();
         }
 
+        internal void StopPlayback()
+        {
+            StopAllCoroutines();
+            if (src != null) src.Stop();
+        }
+
         private IEnumerator WaitAndPlay(float waitTime)
         {
             yield return new WaitForSeconds(waitTime);

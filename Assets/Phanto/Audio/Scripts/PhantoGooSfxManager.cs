@@ -60,6 +60,7 @@ namespace Phanto.Audio.Scripts
         private int _gooBallVoInstanceCount;
 
         private bool _hurtVoActive;
+        private Coroutine _hurtVoiceCooldown;
         private bool _lastStopMusicTest;
         private int _phantoHurtInstanceCount;
 
@@ -172,6 +173,22 @@ namespace Phanto.Audio.Scripts
             _shootSfxInstanceCount %= _gooBallShootSfx.Count - 1;
         }
 
+        internal void StopWaveEnemySounds()
+        {
+            if (_hurtVoiceCooldown != null) StopCoroutine(_hurtVoiceCooldown);
+            _hurtVoiceCooldown = null;
+            _hurtVoActive = false;
+            foreach (var sound in _gooBallShootSfx) sound?.StopPlayback();
+            foreach (var sound in _gooBallShootVo) sound?.StopPlayback();
+            foreach (var sound in _phantoHurtVo) sound?.StopPlayback();
+            foreach (var sound in _gooStartSfx) sound?.StopPlayback();
+            foreach (var sound in _gooStopSfx) sound?.StopPlayback();
+            foreach (var group in _sfxDictionary.Values)
+                foreach (var sound in group.instances) sound?.StopPlayback();
+            phantoAppearVo?.StopPlayback();
+            phantoDieVo?.StopPlayback();
+        }
+
         public void PlayGooStopSound(Vector3 position)
         {
             if (_gooStopSfx.Count <= 0) return;
@@ -221,7 +238,7 @@ namespace Phanto.Audio.Scripts
                 _phantoHurtVo[_phantoHurtInstanceCount].transform.position = position;
                 _phantoHurtVo[_phantoHurtInstanceCount].PlaySfx();
 
-                StartCoroutine(WaitForClipToEnd(_phantoHurtVo[_phantoHurtInstanceCount].ClipLength));
+                _hurtVoiceCooldown = StartCoroutine(WaitForClipToEnd(_phantoHurtVo[_phantoHurtInstanceCount].ClipLength));
                 _hurtVoActive = true;
             }
 
@@ -233,6 +250,7 @@ namespace Phanto.Audio.Scripts
         {
             yield return new WaitForSeconds(waitTime);
             _hurtVoActive = false;
+            _hurtVoiceCooldown = null;
         }
 
         public void PlayPhantoDieVo(Vector3 position)
@@ -245,6 +263,13 @@ namespace Phanto.Audio.Scripts
         {
             phantoAppearVo.transform.position = position;
             phantoAppearVo.PlaySfx();
+        }
+
+        internal void CreateDefenseVoices(Transform owner, out PhantoRandomOneShotSfxBehavior appear,
+            out PhantoRandomOneShotSfxBehavior defeat)
+        {
+            appear = phantoAppearVo != null ? Instantiate(phantoAppearVo, owner) : null;
+            defeat = phantoDieVo != null ? Instantiate(phantoDieVo, owner) : null;
         }
 
         public void PlayPhantomSpawnVo(Vector3 position)

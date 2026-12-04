@@ -16,7 +16,7 @@ namespace Phanto
         IDamageable,
         EnemyProximitySensor.IProximityTrigger where B : EnemyBehaviour<B>
     {
-        private static bool exitingState;
+        private bool exitingState;
         protected IEnemyState<B> curState;
 
         protected internal Enemy e;
@@ -62,6 +62,11 @@ namespace Phanto
 
         public void SwitchState(uint nextStateID)
         {
+            SwitchState(nextStateID, restart: false);
+        }
+
+        protected void SwitchState(uint nextStateID, bool restart)
+        {
             if (exitingState)
             {
                 Logger.Log(Logger.Type.Error, Logger.Severity.Verbose,
@@ -72,7 +77,7 @@ namespace Phanto
             var nextState = GetState(nextStateID);
             var lastState = curState;
 
-            if (nextState == lastState)
+            if (!restart && nextState == lastState)
             {
 #if DEBUG && VERBOSE_DEBUG
                 Debug.LogWarning($"Self state transition {nextState.GetType().Name}=>{lastState.GetType().Name}");

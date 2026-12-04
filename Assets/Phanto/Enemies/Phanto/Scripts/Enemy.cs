@@ -27,6 +27,8 @@ namespace Phanto
         [HideInInspector] public new Rigidbody rigidbody;
 
         [SerializeField] private float initialHealth = 100f;
+        internal float HealthMultiplier { get; set; } = 1f;
+        internal float MaxHealth => initialHealth * HealthMultiplier;
 
         [SerializeField] public bool invulnerable;
 
@@ -330,14 +332,14 @@ namespace Phanto
 
         public void Init()
         {
-            Health = initialHealth;
+            ResetHealth();
             ResetMovementSettings();
             RandomizeHover();
         }
 
         public void ResetHealth()
         {
-            Health = initialHealth;
+            Health = MaxHealth;
         }
 
         [Serializable]

@@ -646,8 +646,12 @@ namespace Phantom
 
         private bool IsInDefenseMeleeRange()
         {
-            return CurrentTarget is CrystalChaseTarget target && target.Valid &&
-                (target.ClosestSurfacePoint(HeadPosition) - HeadPosition).sqrMagnitude <= meleeRange * meleeRange;
+            if (CurrentTarget is not CrystalChaseTarget target || !target.Valid) return false;
+
+            var head = HeadPosition;
+            var surface = target.ClosestSurfacePoint(head);
+            return (surface - head).sqrMagnitude <= meleeRange * meleeRange &&
+                !Physics.Linecast(head, surface, NavMeshConstants.SceneMeshLayerMask, QueryTriggerInteraction.Ignore);
         }
 
         private void SpitAtTarget(IEnemyState<PhantomBehaviour> attack)

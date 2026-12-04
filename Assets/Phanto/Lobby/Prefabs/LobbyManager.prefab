@@ -1613,6 +1613,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_text
+      value: "<b>遊戲說明</b>\n保護綠色防守水晶，抵禦敵人進攻。\n\n右扳機射擊，左扳機放置自動砲台。\n每波準備 30 秒，戰鬥 30 秒。\n空中及地面敵人每波同時進攻。\n紅色水晶、飛行敵人與砲台額度\n隨波次增加，砲台保留到當波結束。\n\n守住水晶並完成五波即可獲勝。\n據點生命值歸零即失敗。"
+      objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 5595309801662110460, guid: d41d030dde1c18646836b9675ad54311, type: 3}
     m_RemovedGameObjects: []
