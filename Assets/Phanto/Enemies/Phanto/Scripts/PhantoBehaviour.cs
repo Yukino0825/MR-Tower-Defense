@@ -177,13 +177,36 @@ namespace Phanto
 
         private float _nextDefenseShot;
 
+        internal void ResetForDefenseWave()
+        {
+            OnWorldAligned();
+            _outOfBoundsDuration = 0f;
+            _nextDefenseShot = 0f;
+            e.invulnerable = false;
+            e.rigidbody.detectCollisions = true;
+            e.rigidbody.linearVelocity = Vector3.zero;
+            e.rigidbody.angularVelocity = Vector3.zero;
+            phanto.animator.speed = 1f;
+            phanto.animator.ResetTrigger(Phanto.hitParamId);
+            phanto.animator.ResetTrigger(Phanto.spitParamId);
+            phanto.SetAlpha(1f);
+            SwitchState((uint)StateID.Roam, restart: true);
+        }
+
         protected override void UpdateBehaviour()
         {
+            var manager = PhantomManager.Instance;
+            if (manager is { UsesDefenseCrystal: true, DefenseCombatActive: false }) return;
+
             CheckInBounds();
 
             phanto.SetEmissionColor(new Color(1f, 1f, 1f, 1f));
 
-            if (e.Health <= 0f && GameplaySettingsManager.Instance.gameplaySettings.CurrentWave.winCondition ==
+            if (e.Health <= 0f && manager is { UsesDefenseCrystal: true })
+            {
+                SwitchState(StateID.GoEthereal);
+            }
+            else if (e.Health <= 0f && GameplaySettingsManager.Instance.gameplaySettings.CurrentWave.winCondition ==
                 GameplaySettings.WinCondition.DefeatPhanto)
             {
                 if (phanto.Wave < GameplaySettingsManager.Instance.gameplaySettings.MaxWaves - 1)
@@ -198,8 +221,7 @@ namespace Phanto
                 }
             }
 
-            var manager = PhantomManager.Instance;
-            if (e.Health > 0f && manager != null && manager.DefenseCombatActive &&
+            if (e.Health > 0f && !e.invulnerable && manager != null && manager.DefenseCombatActive &&
                 manager.DefenseTarget != null && Time.time >= _nextDefenseShot)
             {
                 _nextDefenseShot = Time.time + manager.PhantoAttackInterval;
@@ -500,6 +522,7 @@ namespace Phanto
             private bool spinCW;
 
             private float timeLeft;
+            private Coroutine _etherealAnimation;
 
             public override uint GetStateID()
             {
@@ -508,14 +531,14 @@ namespace Phanto
 
             public override void EnterState(PhantoBehaviour b, IEnemyState<PhantoBehaviour> lastState)
             {
-                PhantoGooSfxManager.Instance.PlayPhantoDieVo(b.transform.position);
+                b.phanto.PlayDefeatVoice();
                 timeLeft = _goEtherealSettings.castTimePerWave;
                 spinCW = Random.value < 0.5f;
                 b._targetPos = b.e.rigidbody.position;
                 b.e.ResetHealth();
                 if (b.e.isActiveAndEnabled)
                 {
-                    b.e.StartCoroutine(b.phanto.ToggleEthereal(_goEtherealSettings.castTimePerWave));
+                    _etherealAnimation = b.e.StartCoroutine(b.phanto.ToggleEthereal(_goEtherealSettings.castTimePerWave));
                 }
             }
 
@@ -534,7 +557,14 @@ namespace Phanto
                 b.e.KeepUpright(Vector3.up);
 
                 timeLeft -= Time.fixedDeltaTime;
-                if (timeLeft <= 0f) b.SwitchState(StateID.Roam);
+                if (timeLeft > 0f) return;
+                if (PhantomManager.Instance is { UsesDefenseCrystal: true, DefenseCombatActive: true } &&
+                    b.phanto.TryRecoverAtDefenseOrigin())
+                {
+                    if (_etherealAnimation != null) b.e.StopCoroutine(_etherealAnimation);
+                    b.ResetForDefenseWave();
+                }
+                else b.SwitchState(StateID.Roam);
             }
 
             public override void ExitState(PhantoBehaviour b, IEnemyState<PhantoBehaviour> nextState)
@@ -680,7 +710,7 @@ namespace Phanto
             {
                 b.e.ResetMovementSettings();
                 var t = Mathf.Min(1f,
-                    b.e.Health / 100f + (1f - painTimer / _roamSettings.painTimePerWave));
+                    b.e.Health / b.e.MaxHealth + (1f - painTimer / _roamSettings.painTimePerWave));
                 b.e.maxVelocity *= Mathf.Lerp(1f,
                     _roamSettings.speedScalePerWave,
                     t);
@@ -902,7 +932,7 @@ namespace Phanto
             {
                 b.e.ResetMovementSettings();
                 var t = Mathf.Min(1f,
-                    b.e.Health / 100f + (1f - painTimer / painTimePerWave));
+                    b.e.Health / b.e.MaxHealth + (1f - painTimer / painTimePerWave));
                 b.e.maxVelocity *= Mathf.Lerp(1f,
                     speedScalePerWave,
                     t);

@@ -6,6 +6,7 @@ using System.Collections;
 using Oculus.Haptics;
 using Phanto.Audio.Scripts;
 using Phantom;
+using PhantoUtils;
 using PhantoUtils.VR;
 using TMPro;
 using UnityEngine;
@@ -50,7 +51,8 @@ public class UIWaveChangeManager : MonoBehaviour
     private bool _waveStart;
 
     private int _showUIWave = 0;
-    private int _showUIWaveMem = -1;
+    private int _showUIWaveMem;
+    private int _lastTimedPopupWave;
 
     private HapticClipPlayer _hapticPlayer;
 
@@ -78,15 +80,35 @@ public class UIWaveChangeManager : MonoBehaviour
         }
     }
 
+    public void StartWaveMusic()
+    {
+        if (_startMusic || !CheckSoundManager()) return;
+        soundManager.StopTutorialMusic();
+        soundManager.StartMusic();
+        _startMusic = true;
+    }
+
+    internal void ShowTimedPreparation(int waveNumber, float preparationDuration)
+    {
+        if (waveNumber == _lastTimedPopupWave || preparationDuration <= 0f) return;
+        _lastTimedPopupWave = waveNumber;
+        MRForegroundUI.Apply(wavePopup);
+        StartCoroutine(ShowTimedPreparationPopup(waveNumber, Mathf.Min(popupShowTime, preparationDuration)));
+    }
+
+    private IEnumerator ShowTimedPreparationPopup(int waveNumber, float duration)
+    {
+        ShowWavePanel(waveNumber, timedDefense: true);
+        yield return new WaitForSeconds(duration);
+        wavePopup.SetActive(false);
+    }
+
+    internal ParticleSystem PhantoAppearancePrefab =>
+        phantoPooFx != null ? phantoPooFx.GetComponent<ParticleSystem>() : null;
+
     public void ManagePhantoBetweenWave(GameObject _phanto, bool _started)
     {
-        if (!_startMusic)
-            if (CheckSoundManager())
-            {
-                soundManager.StopTutorialMusic();
-                soundManager.StartMusic();
-                _startMusic = true;
-            }
+        StartWaveMusic();
 
         this._phanto = _phanto;
         this._started = _started;
@@ -119,6 +141,10 @@ public class UIWaveChangeManager : MonoBehaviour
         _showUIWave = 0;
         wavePopup.SetActive(false);
         _waveStart = false;
+        if (wavePopupSound != null) wavePopupSound.StopPlayback();
+        _hapticPlayer?.Stop();
+        if (phantoPooFx != null && phantoPooFx.TryGetComponent<ParticleSystem>(out var particles))
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     private IEnumerator ShowAgainPhanto(int waveNum)
@@ -146,7 +172,7 @@ public class UIWaveChangeManager : MonoBehaviour
         _waveStart = true;
     }
 
-    private void ShowWavePanel(int waveNum)
+    private void ShowWavePanel(int waveNum, bool timedDefense = false)
     {
         if (waveNum == 0)
         {
@@ -154,8 +180,9 @@ public class UIWaveChangeManager : MonoBehaviour
         }
         else
         {
-            wavePanelText.text = GameplaySettingsManager.Instance.gameplaySettings.GuiSettingsList[waveNum - 1].WaveTitle;
-            wavePanelDescription.text = GameplaySettingsManager.Instance.gameplaySettings.GuiSettingsList[waveNum - 1].WaveObjective;
+            var settings = GameplaySettingsManager.Instance.gameplaySettings.GuiSettingsList[waveNum - 1];
+            wavePanelText.text = timedDefense ? $"第 {waveNum} 波" : settings.WaveTitle;
+            wavePanelDescription.text = timedDefense ? "保護綠色防守水晶" : settings.WaveObjective;
             wavePopup.SetActive(true);
             wavePopupSound.PlaySfx();
             _hapticPlayer?.Play(hapticController);
@@ -166,7 +193,8 @@ public class UIWaveChangeManager : MonoBehaviour
     {
         if (_phanto != null)
         {
-            if (GameplaySettingsManager.Instance.gameplaySettings.CurrentPhantoSetting.isEnabled)
+            if (PhantomManager.Instance is { UsesDefenseCrystal: true } ||
+                GameplaySettingsManager.Instance.gameplaySettings.CurrentPhantoSetting.isEnabled)
             {
                 _phanto.SetActive(visible);
                 if (visible)

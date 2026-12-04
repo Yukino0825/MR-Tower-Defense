@@ -322,6 +322,20 @@ public class PolterblastTrigger : MonoBehaviour
         }
     }
 
+    internal void ClearWaveFire()
+    {
+        automaticEnabled = false;
+        _triggerPulled = false;
+        _hapticsActive = false;
+        StopHapticLoop();
+        StopHose();
+        ectoParticleSystem.Clear(true);
+        hoseSfx.isOn = false;
+        hoseSfx.StopAllCoroutines();
+        hoseSfx.ForceStop();
+        if (hoseSfx.stopSrc != null) hoseSfx.stopSrc.Stop();
+    }
+
     private void Play()
     {
         StartHose();

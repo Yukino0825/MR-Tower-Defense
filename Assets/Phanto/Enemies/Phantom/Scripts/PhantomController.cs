@@ -92,6 +92,7 @@ namespace Phantom
 
         public Vector3 Position => _transform.position;
         public Vector3 HeadPosition => head.position;
+        internal Transform HeadTarget => head;
 
         public GameplaySettings.WinCondition WinCondition => _phantomManager.WinCondition;
         public bool Ready { get; private set; }
@@ -613,6 +614,7 @@ namespace Phantom
             if (_originCrystal != null)
             {
                 _originCrystal.UnregisterPhantom(this);
+                _originCrystal = null;
             }
 
             gameObject.SetActive(false);

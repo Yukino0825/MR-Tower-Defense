@@ -2,7 +2,6 @@
 
 using Meta.XR.Samples;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Assertions;
 
@@ -31,6 +30,7 @@ namespace Phantom.EctoBlaster.Scripts
         [Tooltip("Time to perform scan loop for targets")]
         [SerializeField]
         private float scanTime = 1.0f;
+        [SerializeField, Range(1f, 90f)] private float verticalTrackingAngle = 90f;
 
         [SerializeField] private PhantomFleeTarget _fleeTarget;
 
@@ -38,11 +38,10 @@ namespace Phantom.EctoBlaster.Scripts
 
         private PolterblastTrigger _blasterTrigger;
 
-        private IReadOnlyCollection<PhantomController> _targets;
-
         private Transform _transform;
 
         public float BlastRadius { get; set; } = 0.5f;
+        public bool WaveManaged { get; set; }
 
         public float DestroyTime
         {
@@ -65,12 +64,13 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void OnDisable()
         {
+            if (_blasterTrigger != null) _blasterTrigger.AutomaticEnabled = false;
             _fleeTarget.Hide();
         }
 
         private IEnumerator Start()
         {
-            Destroy(gameObject, destroyTime);
+            if (!WaveManaged) Destroy(gameObject, destroyTime);
 
             _blasterTrigger = GetComponentInChildren<PolterblastTrigger>(true);
             Assert.IsNotNull(_blasterTrigger);
@@ -78,93 +78,87 @@ namespace Phantom.EctoBlaster.Scripts
 
             yield return null;
 
+            var muzzle = _blasterTrigger.EctoParticleSystem.transform;
+            Transform target = null;
+            var nextScan = 0f;
             while (true)
             {
-                // Track both enemy types: Phantoms and Phanto.
-                var targetFound = TryFindTarget(PhantomManager.Instance, out var targetPosition) &&
-                                  Vector3.Distance(baseTransform.position, targetPosition) < BlastRadius;
+                var manager = PhantomManager.Instance;
+                var canAttack = manager != null && (!WaveManaged || manager.DefenseCombatActive);
+                if (canAttack && Time.time >= nextScan)
+                {
+                    target = FindTarget(manager);
+                    nextScan = Time.time + scanTime;
+                }
 
-                // Activate the Ecto stream when any enemy is inside its range.
-                _blasterTrigger.AutomaticEnabled = targetFound;
-                if (targetFound)
-                    yield return StartCoroutine(RotateToDirection(targetPosition, rotationSpeed));
-
-                yield return new WaitForSeconds(scanTime);
-            }
-        }
-
-        private bool TryFindTarget(PhantomManager manager, out Vector3 targetPosition)
-        {
-            targetPosition = default;
-            if (manager == null) return false;
-
-            var foundTarget = false;
-            var closestDistanceSquared = float.MaxValue;
-            var origin = baseTransform.position;
-
-            _targets = manager.ActivePhantoms;
-            foreach (var phantom in _targets)
-            {
-                if (phantom == null || !phantom.isActiveAndEnabled) continue;
-                ConsiderTarget(phantom.HeadPosition, origin, ref foundTarget, ref closestDistanceSquared,
-                    ref targetPosition);
-            }
-
-            var phanto = manager.Phanto;
-            if (phanto != null && phanto.isActiveAndEnabled)
-            {
-                ConsiderTarget(phanto.transform.position, origin, ref foundTarget, ref closestDistanceSquared,
-                    ref targetPosition);
-            }
-
-            return foundTarget;
-        }
-
-        private static void ConsiderTarget(Vector3 candidate, Vector3 origin, ref bool foundTarget,
-            ref float closestDistanceSquared, ref Vector3 targetPosition)
-        {
-            var distanceSquared = (candidate - origin).sqrMagnitude;
-            if (distanceSquared >= closestDistanceSquared) return;
-
-            foundTarget = true;
-            closestDistanceSquared = distanceSquared;
-            targetPosition = candidate;
-        }
-
-        /// <summary>
-        ///     Rotates the turret to the desired target
-        /// </summary>
-        /// <param name="worldLookPosition">Target position to look at</param>
-        /// <param name="timeToRotate">Desired movement time</param>
-        /// <returns></returns>
-        private IEnumerator RotateToDirection(Vector3 worldLookPosition,
-            float timeToRotate)
-        {
-            var baseUp = _transform.up;
-            var direction = worldLookPosition - pitchTransform.position;
-
-            var yawRotation = yawTransform.rotation;
-            var yawDirection = Vector3.ProjectOnPlane(direction, baseUp).normalized;
-            var finalYawRotation = Quaternion.LookRotation(yawDirection, baseUp);
-
-            var startRotation = pitchTransform.localRotation;
-            // where will the barrel be pointing after the turret has rotated
-            var pitchDirection = Quaternion.Inverse(finalYawRotation) * direction;
-            var finalRotation = Quaternion.LookRotation(pitchDirection, Vector3.up);
-
-            var time = 0f;
-            while (time <= 1f)
-            {
-                time += Time.deltaTime / timeToRotate;
-
-                yawTransform.rotation = Quaternion.Lerp(yawRotation, finalYawRotation, time);
-                pitchTransform.localRotation = Quaternion.Lerp(startRotation, finalRotation, time);
-
+                var aimed = false;
+                if (canAttack && CanAimAt(target, BlastRadius * BlastRadius, out _))
+                {
+                    RotateToDirection(target.position, muzzle);
+                    var toTarget = target.position - muzzle.position;
+                    aimed = Vector3.Angle(muzzle.forward, toTarget) <= 5f &&
+                        !Physics.Linecast(muzzle.position, target.position, NavMeshConstants.SceneMeshLayerMask,
+                            QueryTriggerInteraction.Ignore);
+                }
+                _blasterTrigger.AutomaticEnabled = aimed;
                 yield return null;
             }
+        }
 
-            pitchTransform.localRotation = finalRotation;
-            yawTransform.rotation = finalYawRotation;
+        private Transform FindTarget(PhantomManager manager)
+        {
+            Transform target = null;
+            var closestDistanceSquared = BlastRadius * BlastRadius;
+            foreach (var phantom in manager.ActivePhantoms)
+                if (phantom != null) Consider(phantom.HeadTarget);
+            if (WaveManaged)
+            {
+                foreach (var phanto in manager.ActivePhantos)
+                    if (phanto != null && phanto.CanBeTargeted) Consider(phanto.transform);
+            }
+            else if (manager.Phanto != null)
+            {
+                Consider(manager.Phanto.transform);
+            }
+            return target;
+
+            void Consider(Transform candidate)
+            {
+                if (!CanAimAt(candidate, closestDistanceSquared, out var distanceSquared)) return;
+                closestDistanceSquared = distanceSquared;
+                target = candidate;
+            }
+        }
+
+        private bool CanAimAt(Transform target, float maxDistanceSquared, out float distanceSquared)
+        {
+            distanceSquared = 0f;
+            if (target == null || !target.gameObject.activeInHierarchy) return false;
+
+            distanceSquared = (target.position - baseTransform.position).sqrMagnitude;
+            if (distanceSquared > maxDistanceSquared) return false;
+            var direction = target.position - pitchTransform.position;
+            var elevation = Mathf.Abs(90f - Vector3.Angle(_transform.up, direction));
+            return elevation <= verticalTrackingAngle &&
+                !Physics.Linecast(pitchTransform.position, target.position, NavMeshConstants.SceneMeshLayerMask,
+                    QueryTriggerInteraction.Ignore);
+        }
+
+        private void RotateToDirection(Vector3 worldLookPosition, Transform muzzle)
+        {
+            var baseUp = _transform.up;
+            var direction = worldLookPosition - muzzle.position;
+            var yawDirection = Vector3.ProjectOnPlane(direction, baseUp);
+            var step = (180f / Mathf.Max(0.01f, rotationSpeed)) * Time.deltaTime;
+            if (yawDirection.sqrMagnitude > 0.000001f)
+                yawTransform.rotation = Quaternion.RotateTowards(yawTransform.rotation,
+                    Quaternion.LookRotation(yawDirection, baseUp), step);
+
+            var localDirection = yawTransform.InverseTransformDirection(worldLookPosition - muzzle.position);
+            var elevation = Mathf.Atan2(localDirection.y,
+                new Vector2(localDirection.x, localDirection.z).magnitude) * Mathf.Rad2Deg;
+            var pitch = Quaternion.Euler(Mathf.Clamp(-elevation, -verticalTrackingAngle, verticalTrackingAngle), 0f, 0f);
+            pitchTransform.localRotation = Quaternion.RotateTowards(pitchTransform.localRotation, pitch, step);
         }
 
     }

@@ -1,6 +1,7 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 using Meta.XR.Samples;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 
@@ -19,11 +20,9 @@ namespace Phantom.LightEffects.Scripts
         private static readonly int SourcePosId = Shader.PropertyToID("_SourcePos");
 
         [SerializeField] private float rotateSpeed;
-        private bool _active;
-
         private float _prevBlend;
 
-        private Transform _trackingTransform;
+        private readonly List<Transform> _trackedPhantos = new();
 
         private void Start()
         {
@@ -50,10 +49,13 @@ namespace Phantom.LightEffects.Scripts
             _prevBlend = blend;
 
             Vector4 pos = default;
-            if (_active)
+            // The projection shader has a single source. Keep the first active Phanto as its owner.
+            foreach (var tracking in _trackedPhantos)
             {
-                pos = _trackingTransform.position;
-                pos.w = _trackingTransform.gameObject.activeInHierarchy ? 1.0f : 0.0f;
+                if (tracking == null || !tracking.gameObject.activeInHierarchy) continue;
+                pos = tracking.position;
+                pos.w = 1f;
+                break;
             }
 
             Shader.SetGlobalVector(SourcePosId, pos);
@@ -61,13 +63,12 @@ namespace Phantom.LightEffects.Scripts
 
         public void Register(Transform tracking)
         {
-            _trackingTransform = tracking;
-            _active = _trackingTransform != null;
+            if (tracking != null && !_trackedPhantos.Contains(tracking)) _trackedPhantos.Add(tracking);
         }
 
         public void Unregister(Transform tracking)
         {
-            if (_trackingTransform == tracking) Register(null);
+            _trackedPhantos.Remove(tracking);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

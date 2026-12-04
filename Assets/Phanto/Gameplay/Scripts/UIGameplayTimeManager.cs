@@ -11,20 +11,35 @@ using UnityEngine;
 public class UIGameplayTimeManager : MonoBehaviour
 {
     private const string HIGHSCORE_KEY = "PHANTO_HIGH_SCORE_";
+    private const string TIMED_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_SCORE_";
+    private const string TEST_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_TEST_SCORE_";
+    private const float FORMAL_COMBAT_SECONDS = 180f;
     private const int MAX_HIGHSCORE = 3;
     private float[] bestTimes = { 300, 600, 900, 1100 };
     private float endTime;
     private bool registered;
 
     private float startTime;
+    private string _rankingKey;
 
     private void Awake()
     {
         startTime = Time.unscaledTime;
+        var timedDefense = gameObject.scene.name == "GameScene";
+        _rankingKey = HIGHSCORE_KEY;
+        if (timedDefense)
+        {
+            var waveManager = FindFirstObjectByType<Phantom.PhantomManager>();
+            _rankingKey = waveManager != null && waveManager.CombatSeconds == FORMAL_COMBAT_SECONDS
+                ? TIMED_HIGHSCORE_KEY
+                : TEST_HIGHSCORE_KEY;
+            bestTimes[MAX_HIGHSCORE] = float.MaxValue;
+        }
 
         for (var i = 0; i < MAX_HIGHSCORE; i++)
         {
-            bestTimes[i] = PlayerPrefs.GetFloat(HIGHSCORE_KEY + i, bestTimes[i]);
+            // Timed defense has a fixed minimum duration. Old speedrun records are incomparable.
+            bestTimes[i] = PlayerPrefs.GetFloat(_rankingKey + i, timedDefense ? float.MaxValue : bestTimes[i]);
         }
 
         Array.Sort(bestTimes);
@@ -63,7 +78,8 @@ public class UIGameplayTimeManager : MonoBehaviour
 
         for (int i = 0; i < MAX_HIGHSCORE; i++)
         {
-            PlayerPrefs.SetFloat(HIGHSCORE_KEY + i, bestTimes[i]);
+            if (bestTimes[i] < float.MaxValue)
+                PlayerPrefs.SetFloat(_rankingKey + i, bestTimes[i]);
         }
     }
 
@@ -95,7 +111,8 @@ public class UIGameplayTimeManager : MonoBehaviour
 
     private string Time2String(float time)
     {
+        if (time == float.MaxValue) return "--:--";
         var ts = TimeSpan.FromSeconds(time);
-        return string.Format("{0:00}:{1:00}", ts.Minutes, ts.Seconds);
+        return string.Format("{0:00}:{1:00}", (int)ts.TotalMinutes, ts.Seconds);
     }
 }

@@ -120,8 +120,9 @@ namespace Phanto
                     crystal.CrystalChaseTarget == _defenseTarget)
                 {
                     _hitDefense = true;
-                    PhantomManager.Instance?.DamageDefenseCrystal(_defenseTarget, true);
+                    var target = _defenseTarget;
                     PoolManagerSingleton.Instance.Discard(gameObject);
+                    PhantomManager.Instance?.DamageDefenseCrystal(target, true);
                     return;
                 }
             }

@@ -185,8 +185,9 @@ namespace Phantom
             public override void EnterState(PhantomBehaviour b, IEnemyState<PhantomBehaviour> lastState)
             {
                 _target = b.CurrentTarget;
-                var destination = _target == PhantomManager.Instance?.DefenseTarget
-                    ? _target.Position
+                var manager = PhantomManager.Instance;
+                var destination = manager != null && _target == manager.DefenseTarget
+                    ? manager.CrystalNavigationTarget
                     : _target.GetDestination(b.Position, b.MeleeRange * 0.5f, Mathf.Max(0, b.SpitRange - 0.03f));
 
                 b.SetDestination(_target, destination);
