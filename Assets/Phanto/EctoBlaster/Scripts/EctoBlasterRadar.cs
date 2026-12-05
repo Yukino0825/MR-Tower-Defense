@@ -94,7 +94,7 @@ namespace Phantom.EctoBlaster.Scripts
                 var aimed = false;
                 if (canAttack && CanAimAt(target, BlastRadius * BlastRadius, out _))
                 {
-                    RotateToDirection(target.position, muzzle);
+                    RotateToDirection(target.position);
                     var toTarget = target.position - muzzle.position;
                     aimed = Vector3.Angle(muzzle.forward, toTarget) <= 5f &&
                         !Physics.Linecast(muzzle.position, target.position, NavMeshConstants.SceneMeshLayerMask,
@@ -144,17 +144,17 @@ namespace Phantom.EctoBlaster.Scripts
                     QueryTriggerInteraction.Ignore);
         }
 
-        private void RotateToDirection(Vector3 worldLookPosition, Transform muzzle)
+        private void RotateToDirection(Vector3 worldLookPosition)
         {
             var baseUp = _transform.up;
-            var direction = worldLookPosition - muzzle.position;
+            var direction = worldLookPosition - yawTransform.position;
             var yawDirection = Vector3.ProjectOnPlane(direction, baseUp);
             var step = (180f / Mathf.Max(0.01f, rotationSpeed)) * Time.deltaTime;
             if (yawDirection.sqrMagnitude > 0.000001f)
                 yawTransform.rotation = Quaternion.RotateTowards(yawTransform.rotation,
                     Quaternion.LookRotation(yawDirection, baseUp), step);
 
-            var localDirection = yawTransform.InverseTransformDirection(worldLookPosition - muzzle.position);
+            var localDirection = yawTransform.InverseTransformDirection(worldLookPosition - pitchTransform.position);
             var elevation = Mathf.Atan2(localDirection.y,
                 new Vector2(localDirection.x, localDirection.z).magnitude) * Mathf.Rad2Deg;
             var pitch = Quaternion.Euler(Mathf.Clamp(-elevation, -verticalTrackingAngle, verticalTrackingAngle), 0f, 0f);

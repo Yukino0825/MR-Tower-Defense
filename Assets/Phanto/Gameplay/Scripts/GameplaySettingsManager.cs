@@ -28,7 +28,7 @@ public class GameplaySettingsManager : SingletonMonoBehaviour<GameplaySettingsMa
 
         var waveAdvanceManager = FindFirstObjectByType<UIWaveChangeManager>();
         _wavesAvailable = waveAdvanceManager != null;
-        if (_wavesAvailable)
+        if (_wavesAvailable && gameObject.scene.name != "GameScene")
         {
             waveAdvanceManager.onNewWave.AddListener(OnWaveChange);
         }
@@ -43,6 +43,8 @@ public class GameplaySettingsManager : SingletonMonoBehaviour<GameplaySettingsMa
 
     public void AdvanceWave()
     {
+        if (gameObject.scene.name == "GameScene" ||
+            Phantom.PhantomManager.Instance is { UsesDefenseCrystal: true }) return;
         SetWave(Wave + 1);
         OnWaveAdvance?.Invoke();
     }
@@ -56,6 +58,9 @@ public class GameplaySettingsManager : SingletonMonoBehaviour<GameplaySettingsMa
 
     public void SetWave(int wave)
     {
+        var defense = Phantom.PhantomManager.Instance;
+        if (defense is { UsesDefenseCrystal: true, IsGameEnded: true } && defense.gameObject.scene == gameObject.scene)
+            return;
         ClampWave(ref wave);
 
         Wave = wave;

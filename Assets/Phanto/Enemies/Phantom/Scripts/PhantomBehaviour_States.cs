@@ -363,7 +363,7 @@ namespace Phantom
                     var manager = PhantomManager.Instance;
                     var attacksDefense = manager != null && manager.DefenseTarget != null &&
                         b.CurrentTarget == manager.DefenseTarget;
-                    if (attacksDefense && (!manager.DefenseCombatActive || !b.IsInDefenseMeleeRange()))
+                    if (attacksDefense && (!manager.AcceptsDefenseDamage || !b.IsInDefenseMeleeRange()))
                     {
                         b.SwitchToRoamState();
                         return;

@@ -17,11 +17,23 @@ namespace Phantom.EctoBlaster.Scripts
         }
 
         [SerializeField] private GameObject visualModel;
+        private Renderer _visualRenderer;
+        private MaterialPropertyBlock _previewProperties;
+        private static readonly int ValidPlacement = Shader.PropertyToID("_ValidPlacement");
 
         private void Awake()
         {
+            _visualRenderer = visualModel.GetComponent<Renderer>();
             OVRManager.InputFocusAcquired += OnFocusAcquired;
             OVRManager.InputFocusLost += OnFocusLost;
+        }
+
+        internal void SetPlacementValidity(bool valid)
+        {
+            if (_visualRenderer == null) return;
+            _previewProperties ??= new MaterialPropertyBlock();
+            _previewProperties.SetFloat(ValidPlacement, valid ? 1f : 0f);
+            _visualRenderer.SetPropertyBlock(_previewProperties);
         }
 
         private void OnDestroy()
