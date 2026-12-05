@@ -59,6 +59,7 @@ namespace Phantom
         [SerializeField] private float specialLayerDamageScale = 40.0f;
 
         [SerializeField] private bool playSounds = true;
+        [SerializeField] private bool enableHitDodge;
 
         [SerializeField] private ThoughtBubbleController thoughtBubbleController;
 
@@ -66,6 +67,7 @@ namespace Phantom
         private readonly List<ParticleCollisionEvent> _pces = new(1024);
 
         private PhantomTarget _previousTarget;
+        private float _nextHitReactionTime;
 
         private readonly IEnemyState<PhantomBehaviour>[] _states =
         {
@@ -145,6 +147,10 @@ namespace Phantom
             {
                 target.Forget -= OnForgetTarget;
             }
+            _targetsInRange.Clear();
+            CurrentTarget = null;
+            _previousTarget = null;
+            _nextHitReactionTime = 0f;
 
             phantomController.DestinationReached -= OnDestinationReached;
             phantomController.PathingFailed -= OnPathingFailed;
@@ -156,9 +162,15 @@ namespace Phantom
 
         private void OnParticleCollision(GameObject other)
         {
+            if (PolterblastTrigger.TryGetPolterblaster(other, out _)) return;
             if (!other.TryGetComponent(out ParticleSystem ps)) return;
+            ApplyParticleHits(other, _pces, ps.GetCollisionEvents(gameObject, _pces));
+        }
 
-            var count = ps.GetCollisionEvents(gameObject, _pces);
+        internal void ApplyParticleHits(GameObject other, List<ParticleCollisionEvent> hits, int count,
+            float damageMultiplier = 1f)
+        {
+            if (count == 0) return;
 
             var accumulatedDamage = 0f;
             var avgPCIntersection = new Vector3();
@@ -169,7 +181,7 @@ namespace Phantom
 
             for (var i = 0; i < count; i++)
             {
-                var pce = _pces[i];
+                var pce = hits[i];
 
                 if (isEctoBlaster) // Additional damage for a special layer (in this case - the blaster)
                 {
@@ -187,9 +199,13 @@ namespace Phantom
 
             avgPCIntersection /= count;
             avgPCNormal /= count;
+            accumulatedDamage *= damageMultiplier;
 
+            var previousHealth = e.Health;
             foreach (var damageable in _damageables)
                 damageable.TakeDamage(accumulatedDamage, avgPCIntersection, avgPCNormal, other);
+            if (PolterblastTrigger.TryGetPolterblaster(other, out _))
+                PolterblastTrigger.LogProjectileHit(other, e, count, previousHealth);
 
             if (!isEctoBlaster)
             {
@@ -201,6 +217,7 @@ namespace Phantom
         {
             if (PhantomTarget.TryGetTarget(other, out var target))
             {
+                if (!enableHitDodge && target.Flee) return;
                 target.Forget += OnForgetTarget;
                 _targetsInRange.Add(target);
             }
@@ -276,34 +293,19 @@ namespace Phantom
                 return;
             }
 
-            // FIXME: The position seems incorrect on some damage events
-            var phantomPos = Position;
-            var damageVector = position - phantomPos;
-            var ray = new Ray(phantomPos, damageVector);
-            var ouchPoint = ray.GetPoint(0.02f);
-
-            if (PolterblastTrigger.TryGetPolterblaster(damageSource, out var trigger))
+            if (damage <= 0f || !PolterblastTrigger.TryGetPolterblaster(damageSource, out var trigger)) return;
+            if (enableHitDodge)
             {
+                var phantomPos = Position;
+                var ouchPoint = phantomPos + (position - phantomPos).normalized * 0.02f;
                 phantomController.SpawnOuch(ouchPoint, phantomPos - trigger.Position);
+                return;
             }
 
-            switch (curState)
-            {
-                case Roam roamState:
-                    break;
-                case Chase chaseState:
-                    break;
-                case Flee fleeState:
-                    break;
-                case DirectAttack directAttackState:
-                    // Flinch?
-                    break;
-                case RangedAttack rangedAttackState:
-                    // Flinch?
-                    break;
-                case Pain painState:
-                    break;
-            }
+            if (Time.time < _nextHitReactionTime) return;
+            _nextHitReactionTime = Time.time + 0.25f;
+            if (_onGround && curState is not (DirectAttack or RangedAttack)) PlayEmote(Thought.Surprise);
+            if (playSounds && _sfxManagerReady) _sfxManager.PlayPhantomHurtVo(Position);
         }
 
         public void SetOnGround(bool onGround)
@@ -321,6 +323,7 @@ namespace Phantom
             }
 
             CurrentTarget = null;
+            _previousTarget = null;
 
             foreach (var target in _targetsInRange)
             {
@@ -410,7 +413,7 @@ namespace Phantom
             PhantomTarget closest = null;
             foreach (var target in _targetsInRange)
             {
-                if (target == null || !target.Valid) continue;
+                if (target == null || !target.Valid || (!enableHitDodge && target.Flee)) continue;
 
                 var distance = Vector3.Distance(target.Position, position);
                 if (distance < minDistance)
@@ -561,7 +564,9 @@ namespace Phantom
                 return false;
             }
 
-            // check if we've wandered near an ouch beacon
+            if (!enableHitDodge) return true;
+
+            // Check for ouch and turret beacons only when hit dodge is enabled.
             foreach (var target in _targetsInRange)
             {
                 // don't attempt to flee if you're invulnerable or airborne.
@@ -641,7 +646,7 @@ namespace Phantom
                 CurrentTarget.TakeDamage(1.0f);
             }
 
-            if (playSounds && _sfxManagerReady) _sfxManager.PlayPhantomLaughVo(Position);
+            if (isActiveAndEnabled && playSounds && _sfxManagerReady) _sfxManager.PlayPhantomLaughVo(Position);
         }
 
         private bool IsInDefenseMeleeRange()

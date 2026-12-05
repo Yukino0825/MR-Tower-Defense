@@ -32,10 +32,13 @@ public class GameplayManager : MonoBehaviour
 
     public void OnGameOver(bool hasWon)
     {
-        if (Phantom.PhantomManager.Instance is { UsesDefenseCrystal: true } manager &&
-            !manager.TryEndDefenseGame(hasWon))
-            return;
+        if (gameObject.scene.name == "GameScene" ||
+            Phantom.PhantomManager.Instance is { UsesDefenseCrystal: true }) return;
+        PublishOutcome(hasWon);
+    }
 
+    internal void PublishOutcome(bool hasWon)
+    {
         if (hasWon)
             OnGameWon?.Invoke();
         else

@@ -42,6 +42,7 @@ namespace Phanto
         [SerializeField] internal Animator animator;
 
         [SerializeField] private LayerMask ectoBlasterLayer;
+        [SerializeField, Min(0.01f)] private float phantoMoveSpeedMultiplier = 0.80f;
 
         [SerializeField] private GameplaySettingsManager settingsManager;
 
@@ -90,17 +91,23 @@ namespace Phanto
 
         private void OnParticleCollision(GameObject other)
         {
+            if (PolterblastTrigger.TryGetPolterblaster(other, out _)) return;
             if (!other.TryGetComponent(out ParticleSystem ps)) return;
+            ApplyParticleHits(other, pces, ps.GetCollisionEvents(gameObject, pces));
+        }
 
+        internal void ApplyParticleHits(GameObject other, List<ParticleCollisionEvent> hits, int count,
+            float damageMultiplier = 1f)
+        {
+            if (count == 0) return;
             var accumulatedDamage = 0f;
             var avgPCIntersection = new Vector3();
             var avgPCNormal = new Vector3();
             var sumPCVelocity = new Vector3();
-            var count = ps.GetCollisionEvents(gameObject, pces);
 
             for (var i = 0; i < count; i++)
             {
-                var pce = pces[i];
+                var pce = hits[i];
 
                 accumulatedDamage += GameplaySettingsManager.Instance.gameplaySettings.CurrentPhantoSetting.splashDamage;
                 avgPCNormal += pce.normal;
@@ -110,9 +117,13 @@ namespace Phanto
 
             avgPCIntersection /= count;
             avgPCNormal /= count;
+            accumulatedDamage *= damageMultiplier;
 
+            var previousHealth = enemy.Health;
             foreach (var damageable in _damageables)
-                damageable.TakeDamage(accumulatedDamage, avgPCIntersection, avgPCNormal);
+                damageable.TakeDamage(accumulatedDamage, avgPCIntersection, avgPCNormal, other);
+            if (PolterblastTrigger.TryGetPolterblaster(other, out _))
+                PolterblastTrigger.LogProjectileHit(other, enemy, count, previousHealth);
 
             enemy.rigidbody.AddForce(sumPCVelocity * GameplaySettingsManager.Instance.gameplaySettings.CurrentPhantoSetting.splashAmount);
 
@@ -208,7 +219,9 @@ namespace Phanto
         internal void SpawnForDefense(OriginCrystal origin, float healthMultiplier, ParticleSystem appearance)
         {
             _defenseOrigin = origin;
-            GetComponent<Enemy>().HealthMultiplier = healthMultiplier;
+            var defenseEnemy = GetComponent<Enemy>();
+            defenseEnemy.HealthMultiplier = healthMultiplier;
+            defenseEnemy.FlightSpeedMultiplier = phantoMoveSpeedMultiplier;
             transform.position = DefenseSpawnPosition();
             Show();
 

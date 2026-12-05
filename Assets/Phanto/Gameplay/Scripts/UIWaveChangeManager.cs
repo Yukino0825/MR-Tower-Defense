@@ -73,6 +73,7 @@ public class UIWaveChangeManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (gameObject.scene.name == "GameScene") return;
         if (_showUIWaveMem != _showUIWave)
         {
             _showUIWaveMem = _showUIWave;
@@ -90,6 +91,7 @@ public class UIWaveChangeManager : MonoBehaviour
 
     internal void ShowTimedPreparation(int waveNumber, float preparationDuration)
     {
+        if (PhantomManager.Instance is { IsGameEnded: true }) return;
         if (waveNumber == _lastTimedPopupWave || preparationDuration <= 0f) return;
         _lastTimedPopupWave = waveNumber;
         MRForegroundUI.Apply(wavePopup);
@@ -108,6 +110,7 @@ public class UIWaveChangeManager : MonoBehaviour
 
     public void ManagePhantoBetweenWave(GameObject _phanto, bool _started)
     {
+        if (gameObject.scene.name == "GameScene") return;
         StartWaveMusic();
 
         this._phanto = _phanto;
@@ -138,7 +141,7 @@ public class UIWaveChangeManager : MonoBehaviour
     public void StopWaveTransition()
     {
         StopAllCoroutines();
-        _showUIWave = 0;
+        _showUIWaveMem = _showUIWave = 0;
         wavePopup.SetActive(false);
         _waveStart = false;
         if (wavePopupSound != null) wavePopupSound.StopPlayback();

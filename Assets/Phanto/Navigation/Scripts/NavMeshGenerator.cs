@@ -49,6 +49,16 @@ public class NavMeshGenerator : MonoBehaviour
     private readonly List<PhantoAnchorInfo> _openings = new List<PhantoAnchorInfo>();
 
     public NavMeshSurface FloorNavMeshSurface { get; private set; }
+    public bool HasFloorNavigation => _navMeshTriangles != null &&
+                                      _navMeshTriangles.Exists(triangle => triangle.areaId == NavMeshConstants.FloorArea);
+
+    internal List<NavMeshTriangle> GetRoomFloorTriangles()
+    {
+        var triangles = _navMeshTriangles.FindAll(triangle => triangle.areaId == NavMeshConstants.FloorArea);
+        if (triangles.Exists(triangle => triangle.IsOpen))
+            triangles.RemoveAll(triangle => !triangle.IsOpen);
+        return triangles;
+    }
 
     public Plane CeilingPlane { get; private set; }
     public Plane FloorPlane { get; private set; }
@@ -94,6 +104,7 @@ public class NavMeshGenerator : MonoBehaviour
                 nml.Destruct();
 
         navMeshSurface.ClearNavMeshTriangles();
+        if (NavMeshGenerators.Count == 0) LinkedOpenings.Clear();
     }
 
     public void Initialize(MRUKRoom room, Bounds meshBounds, bool furnitureInScene)
@@ -249,12 +260,24 @@ public class NavMeshGenerator : MonoBehaviour
     {
         volumeBounds.Expand(new Vector3(EdgeExpansion, 0.002f, EdgeExpansion));
 
-        navMeshSurface.size = transform.InverseTransformVector(volumeBounds.size);
-        navMeshSurface.center = transform.InverseTransformPoint(volumeBounds.center);
+        // Transform the box, since rotating its size vector can cancel axes.
+        var localBounds = new Bounds(transform.InverseTransformPoint(volumeBounds.center), Vector3.zero);
+        var extents = volumeBounds.extents;
+        for (var corner = 0; corner < 8; corner++)
+        {
+            var offset = new Vector3((corner & 1) == 0 ? -extents.x : extents.x,
+                (corner & 2) == 0 ? -extents.y : extents.y, (corner & 4) == 0 ? -extents.z : extents.z);
+            localBounds.Encapsulate(transform.InverseTransformPoint(volumeBounds.center + offset));
+        }
+        navMeshSurface.size = localBounds.size;
+        navMeshSurface.center = localBounds.center;
+        _validTriangles.Clear();
 
         _navMeshTriangles = navMeshSurface.GenerateNavMeshTriangles();
 
         Assert.IsNotNull(_navMeshTriangles, "The floor has no navmesh!");
+        Debug.Log($"[RoomNavigation] {_sceneRoom.name}: bake volume {localBounds.size:F3}, " +
+                  $"floor triangles ready={HasFloorNavigation}.", this);
     }
 
     private void GenerateInternalLinks()

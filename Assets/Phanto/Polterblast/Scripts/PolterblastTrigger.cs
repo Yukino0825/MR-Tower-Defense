@@ -4,6 +4,7 @@ using Meta.XR.Samples;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Phanto;
 using Phanto.Audio.Scripts;
 using UnityEngine;
 using Oculus.Haptics;
@@ -24,6 +25,7 @@ public class PolterblastTrigger : MonoBehaviour
         new Dictionary<Object, PolterblastTrigger>();
 
     private static readonly int ActivateID = Animator.StringToHash("ACTIVATE");
+    private static int _turretProjectileLayer;
     private static Mesh _bulletMesh;
     private static float _accumulatedDamage = 0.0f;
     private static float _accumulatedSplash = 0.0f;
@@ -38,6 +40,10 @@ public class PolterblastTrigger : MonoBehaviour
     [SerializeField] private bool automaticEnabled;
 
     [SerializeField] private OVRInput.RawButton triggerButton;
+    [SerializeField, Min(0f)] private float playerDamageMultiplier = 2.00f;
+    [SerializeField, Min(0.01f)] private float playerFireRateMultiplier = 0.70f;
+    [SerializeField, Min(0f)] private float turretDamageMultiplier = 1.75f;
+    [SerializeField, Min(0.01f)] private float turretFireRateMultiplier = 0.90f;
 
     [SerializeField] private bool playHaptics = true;
     [SerializeField] private bool playAnimations = true;
@@ -56,7 +62,8 @@ public class PolterblastTrigger : MonoBehaviour
     private bool _hapticsActive;
     private bool _triggerPulled;
     private bool _wasTriggerPulled;
-    private float _nextShotTime;
+    private double _nextShotTime;
+    private double _lastShotTime = double.NegativeInfinity;
     private Coroutine _hapticLoopCoroutine;
 
     private Transform _transform;
@@ -71,11 +78,24 @@ public class PolterblastTrigger : MonoBehaviour
 
     public ParticleSystem EctoParticleSystem => ectoParticleSystem;
     public Vector3 Position => transform.position;
+    private bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
+    internal float ProjectileDamageMultiplier => IsTurretWeapon ? turretDamageMultiplier : playerDamageMultiplier;
+
+    internal static void LogProjectileHit(GameObject source, Enemy target, int hitCount, float previousHealth)
+    {
+        var currentHealth = Mathf.Max(0f, target.Health);
+        var damage = Mathf.Max(0f, previousHealth) - currentHealth;
+        var weapon = source.layer == _turretProjectileLayer ? "Ecto Blaster" : "Polterblast";
+        Debug.Log($"[ProjectileHit] {weapon} -> {target.name}; hits={hitCount}; " +
+                  $"damage={damage:F4}; HP={Mathf.Max(0f, previousHealth):F4} -> {currentHealth:F4}", target);
+    }
 
     private void Awake()
     {
+        _turretProjectileLayer = LayerMask.NameToLayer("Blaster");
         _transform = transform;
         ConfigureProjectileVisuals();
+        ectoParticleSystem.gameObject.AddComponent<ProjectileParticleHits>();
 
         if (playHaptics)
         {
@@ -105,6 +125,7 @@ public class PolterblastTrigger : MonoBehaviour
     private void OnDisable()
     {
         StopHapticLoop();
+        ResetShotTiming();
 
         triggerDictionary.Remove(ectoParticleSystem.gameObject);
     }
@@ -122,20 +143,31 @@ public class PolterblastTrigger : MonoBehaviour
         else
             _triggerPulled = false;
 
+        var rateMultiplier = IsTurretWeapon ? turretFireRateMultiplier : playerFireRateMultiplier;
+        var interval = FireInterval / (float.IsFinite(rateMultiplier) ? Mathf.Max(0.01f, rateMultiplier) : 1f);
         if (_triggerPulled)
         {
-            Play();
-
-            if (!_wasTriggerPulled || Time.time >= _nextShotTime)
+            var now = Time.timeAsDouble;
+            if (now >= _nextShotTime)
             {
-                ectoParticleSystem.Emit(1);
-                _nextShotTime = Time.time + FireInterval;
+                Play();
+                var muzzle = ectoParticleSystem.transform;
+                ectoParticleSystem.Emit(new ParticleSystem.EmitParams
+                {
+                    position = muzzle.position,
+                    velocity = muzzle.forward * ectoParticleSystem.main.startSpeed.constant
+                }, 1);
+                _lastShotTime = now;
+                // Carry frame rounding forward during sustained fire without emitting catch-up bursts.
+                var scheduledNextShot = _nextShotTime + interval;
+                _nextShotTime = _wasTriggerPulled && scheduledNextShot > now ? scheduledNextShot : now + interval;
             }
         }
 
         else
         {
-            _nextShotTime = 0f;
+            // A new press or target reacquisition must respect the time of the last actual shot.
+            if (_wasTriggerPulled) _nextShotTime = _lastShotTime + interval;
 
             if (_hapticsActive && automaticEnabled == false)
             {
@@ -201,10 +233,13 @@ public class PolterblastTrigger : MonoBehaviour
         main.startRotationZ = 0f;
 
         var shape = ectoParticleSystem.shape;
-        shape.enabled = true;
-        shape.angle = 0f;
-        shape.randomDirectionAmount = 0f;
-        shape.sphericalDirectionAmount = 0f;
+        shape.enabled = false;
+
+        var collision = ectoParticleSystem.collision;
+        collision.quality = ParticleSystemCollisionQuality.High;
+        collision.sendCollisionMessages = true;
+        collision.bounce = 0f;
+        collision.lifetimeLoss = 1f;
 
         var velocityOverLifetime = ectoParticleSystem.velocityOverLifetime;
         velocityOverLifetime.enabled = false;
@@ -326,6 +361,7 @@ public class PolterblastTrigger : MonoBehaviour
     {
         automaticEnabled = false;
         _triggerPulled = false;
+        ResetShotTiming();
         _hapticsActive = false;
         StopHapticLoop();
         StopHose();
@@ -334,6 +370,13 @@ public class PolterblastTrigger : MonoBehaviour
         hoseSfx.StopAllCoroutines();
         hoseSfx.ForceStop();
         if (hoseSfx.stopSrc != null) hoseSfx.stopSrc.Stop();
+    }
+
+    private void ResetShotTiming()
+    {
+        _nextShotTime = 0d;
+        _lastShotTime = double.NegativeInfinity;
+        _wasTriggerPulled = false;
     }
 
     private void Play()

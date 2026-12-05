@@ -326,19 +326,23 @@ public class LobbyManager : MonoBehaviour
 
     private async void RescanRoom()
     {
+        if (_rescanning || _sceneTransitionRequested) return;
         _rescanning = true;
         _inputReady = false;
+        StopRoomLoadWatchdog();
         try
         {
-            var scanCompleted = await _dataLoader.RequestRoomScan();
-            if (this != null && scanCompleted)
+            var hasSavedRoom = await _dataLoader.RequestRoomScan("Lobby left trigger");
+            if (this != null && hasSavedRoom)
             {
+                Debug.Log("[RoomSetup] Reloading saved room data in a fresh LobbyScene.", this);
                 _sceneTransitionRequested = true;
                 ReloadLobby();
             }
             else if (this != null)
             {
-                Debug.LogWarning("[Lobby] Space Setup 未完成，左扳機可重試。", this);
+                Debug.LogWarning("[RoomSetup] 無法驗證裝置有可用的已儲存房間，保留目前資料，左扳機可重試。", this);
+                if (!_dataLoader.TryGetLoadedSceneRoot(out _)) OnNoSceneModelAvailable();
             }
         }
         catch (System.Exception error)

@@ -88,6 +88,7 @@ MonoBehaviour:
   ectoBlasterLayer:
     serializedVersion: 2
     m_Bits: 256
+  phantoMoveSpeedMultiplier: 0.8
   settingsManager: {fileID: 0}
 --- !u!114 &3994044659632799355
 MonoBehaviour:

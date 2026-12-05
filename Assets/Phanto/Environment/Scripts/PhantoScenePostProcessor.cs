@@ -104,15 +104,14 @@ namespace Phantom.Environment.Scripts
                 yield return null;
             } while (!_sceneReady);
 
-            var rooms = GetComponentsInChildren<MRUKRoom>(true);
+            var rooms = sceneRoot.GetComponentsInChildren<MRUKRoom>(true)
+                .Where(SceneDataLoader.HasUsableRoom).ToArray();
 
             Assert.IsTrue(rooms.Length > 0);
 
             // Process each room, generate navmesh, modify scene mesh etc.
             foreach (var room in rooms)
             {
-                while (room.WallAnchors.Count == 0) yield return null;
-
                 Debug.Log($"Post-processing scene: {room.name}");
 
                 List<MRUKAnchor> sceneMeshes = new();
@@ -126,40 +125,22 @@ namespace Phantom.Environment.Scripts
                 var sceneMeshAnchor = room.GlobalMeshAnchor;
                 if (sceneMeshAnchor != null)
                 {
-                    // To support using static mesh on device.
-                    // if (semanticObject.TryGetComponent<MeshFilter>(out var volumeMeshFilter)
-                    // && volumeMeshFilter.enabled)
-                    // yield return new WaitUntil(() => volumeMeshFilter.IsCompleted);
-
+                    var mesh = sceneMeshAnchor.GlobalMesh;
                     var meshFilter = sceneMeshAnchor.GetComponentInChildren<MeshFilter>();
-                    meshFilter.sharedMesh = sceneMeshAnchor.GlobalMesh;
-                    var vertices = new List<Vector3>();
-                    var meshIndices = room.GlobalMeshAnchor.GlobalMesh.triangles;
-                    do
+                    var meshCollider = sceneMeshAnchor.GetComponentInChildren<MeshCollider>();
+                    if (mesh != null && mesh.vertexCount > 0 && meshFilter != null && meshCollider != null)
                     {
-                        yield return null;
-                        meshFilter.sharedMesh.GetVertices(vertices);
-                    } while (vertices.Count == 0);
-
-                    sceneMeshBounds = GetMeshBounds(room.GlobalMeshAnchor.transform, sceneMeshAnchor.GlobalMesh.vertices.ToList());
-#if UNITY_EDITOR
-                        if (meshFilter == null) meshFilter = sceneMeshAnchor.GetComponentInChildren<MeshFilter>();
-
-                        if (meshFilter == null)
-                            Debug.LogError("No mesh filter on object classified as SceneMesh.", sceneMeshAnchor);
-
-                        if (sceneMeshAnchor.TryGetComponent<MeshCollider>(out var meshCollider))
-                            while (meshCollider.sharedMesh == null)
-                            {
-                                Debug.Log("waiting for mesh collider bake!");
-                                yield return null;
-                            }
-
-                        yield return null;
-#endif
-
-                    Debug.Log($"Scene mesh found with {sceneMeshAnchor.GlobalMesh.triangles.Length} triangles.");
-                    sceneMeshes.Add(sceneMeshAnchor);
+                        meshFilter.sharedMesh = mesh;
+                        meshCollider.sharedMesh = mesh;
+                        sceneMeshBounds = GetMeshBounds(meshCollider.transform, mesh.vertices.ToList());
+                        sceneMeshes.Add(sceneMeshAnchor);
+                        Debug.Log($"[RoomSetup] {room.Anchor.Uuid}: GlobalMesh collider updated, vertices={mesh.vertexCount}.", room);
+                    }
+                    else
+                    {
+                        if (meshCollider != null) meshCollider.enabled = false;
+                        Debug.LogWarning($"[RoomNavigation] Room {room.name} has no usable GlobalMesh. Building the room mesh from anchors.", room);
+                    }
                 }
 
                 // Wait a frame to scene mesh to process
@@ -185,7 +166,7 @@ namespace Phantom.Environment.Scripts
                     // Destroy the instantiated scene meshes so we can replace them with SceneMesher objects.
                     for (var i = 0; i < sceneMeshes.Count; i++)
                     {
-                        // FIXME: Disable instead of destroy?
+                        sceneMeshes[i].gameObject.SetActive(false);
                         Destroy(sceneMeshes[i].gameObject);
                     }
 
@@ -239,6 +220,7 @@ namespace Phantom.Environment.Scripts
                         meshTransform = sceneMeshes[0].transform;
                     }
 
+                    Physics.SyncTransforms();
                     PrepareNavmesh(meshTransform, room, sceneMeshBounds, furnitureInScene);
 
                     foreach (var furniture in walkableFurniture)
