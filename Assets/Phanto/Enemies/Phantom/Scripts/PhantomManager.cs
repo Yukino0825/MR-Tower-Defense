@@ -30,6 +30,8 @@ namespace Phantom
     [MetaCodeSample("Phanto")]
     public class PhantomManager : SingletonMonoBehaviour<PhantomManager>, IPhantomManager
     {
+        internal const float RightHandUiPanelOpacity = 0.78f;
+
         // Objects that should be appropriate for placing a crystal on.
         public static readonly string[] CrystalSurfaces = new[]
             {
@@ -123,9 +125,12 @@ namespace Phantom
         internal float CombatSeconds => combatSeconds;
         public bool DefenseCombatActive => _started && !_gameEnded &&
             (!UsesDefenseCrystal || (_defenseWavePhase == DefenseWavePhase.Combat && Time.timeAsDouble < _waveDeadline));
+        public UpgradeShopUI UpgradeShop => _upgradeShop;
         public bool GameplayInputBlocked => gameObject.scene.name == "TutorialScene" ||
+            (_upgradeShop != null && _upgradeShop.IsOpen) ||
             (UsesDefenseCrystal && !DefenseCombatActive);
-        public bool CanPlaceWaveTurret => _remainingTurrets > 0 &&
+        public bool CanPlaceWaveTurret => (_upgradeShop == null || !_upgradeShop.IsOpen) &&
+            _remainingTurrets > 0 &&
             (_defenseWavePhase == DefenseWavePhase.Preparing || DefenseCombatActive);
         public CrystalChaseTarget DefenseTarget =>
             UsesDefenseCrystal && _tableCrystalInstance != null ? _tableCrystalInstance.CrystalChaseTarget : null;
@@ -142,6 +147,7 @@ namespace Phantom
         private readonly Collider[] _defensePlacementOverlaps = new Collider[1];
         private TextMeshProUGUI _rightHandHudText;
         private Canvas _rightHandHud;
+        private UpgradeShopUI _upgradeShop;
         private enum DefenseWavePhase { Waiting, Preparing, Combat, Ending }
         private DefenseWavePhase _defenseWavePhase;
         private double _waveDeadline;
@@ -600,6 +606,14 @@ namespace Phantom
                     _rightHandHud.overrideSorting = true;
                     _rightHandHud.sortingOrder = 2;
                     PositionRightHandHud(head);
+                    _upgradeShop = gameObject.AddComponent<UpgradeShopUI>();
+                    _upgradeShop.Initialize(hand, defenseFont, _rightHandHud, rightHandHudOffset,
+                        rightHandHudRotation, rightHandHudScale);
+                    var polterblastManager = FindAnyObjectByType<global::PolterblastManager>();
+                    if (polterblastManager == null)
+                        Debug.LogError("[UpgradeShop] PolterblastManager is missing; the shop cannot hide the weapon.", this);
+                    else
+                        _upgradeShop.ShopOpenStateChanged += polterblastManager.SetShopOpen;
                     yield break;
                 }
                 yield return null;
@@ -1015,7 +1029,7 @@ namespace Phantom
             panelRect.anchorMax = Vector2.one;
             panelRect.offsetMin = Vector2.zero;
             panelRect.offsetMax = Vector2.zero;
-            panelObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.78f);
+            panelObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, RightHandUiPanelOpacity);
 
             var textObject = new GameObject("DefenseCrystalText",
                 typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
