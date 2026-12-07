@@ -13,6 +13,9 @@ public class PolterblastManager : MonoBehaviour
 {
     [SerializeField] private GameObject Polterblast;
     private bool _isVisible;
+    private bool _hasInputFocus = true;
+    private bool _shopIsOpen;
+    private bool _wasVisibleBeforeShop;
 
     private void Awake()
     {
@@ -31,7 +34,7 @@ public class PolterblastManager : MonoBehaviour
         {
             // Keep Polterblast equipped on the right hand throughout every wave.
             _isVisible = true;
-            Polterblast.SetActive(true);
+            UpdatePolterblastVisibility();
             GameplaySettingsManager.Instance.OnNewWave.AddListener(OnNewWave);
         }
     }
@@ -39,7 +42,23 @@ public class PolterblastManager : MonoBehaviour
     private void OnNewWave(GameplaySettings.WaveSettings newWaveSettings)
     {
         _isVisible = true;
-        Polterblast.SetActive(_isVisible);
+        UpdatePolterblastVisibility();
+    }
+
+    public void SetShopOpen(bool isOpen)
+    {
+        if (_shopIsOpen == isOpen) return;
+
+        if (isOpen)
+        {
+            _wasVisibleBeforeShop = Polterblast.activeSelf;
+            _shopIsOpen = true;
+            Polterblast.SetActive(false);
+            return;
+        }
+
+        _shopIsOpen = false;
+        Polterblast.SetActive(_wasVisibleBeforeShop && _hasInputFocus);
     }
 
     private void OnDestroy()
@@ -50,11 +69,25 @@ public class PolterblastManager : MonoBehaviour
 
     private void OnFocusLost()
     {
+        _hasInputFocus = false;
         Polterblast.SetActive(false);
     }
 
     private void OnFocusAcquired()
     {
-        Polterblast.SetActive(_isVisible);
+        _hasInputFocus = true;
+        UpdatePolterblastVisibility();
+    }
+
+    private void UpdatePolterblastVisibility()
+    {
+        if (_shopIsOpen)
+        {
+            _wasVisibleBeforeShop = _isVisible && _hasInputFocus;
+            Polterblast.SetActive(false);
+            return;
+        }
+
+        Polterblast.SetActive(_isVisible && _hasInputFocus);
     }
 }
