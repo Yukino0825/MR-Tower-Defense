@@ -188,7 +188,8 @@ public class UIStatisticsManager : MonoBehaviour
             gooIcon.gameObject.SetActive(iconVisible);
         }
 
-        if (value >= gooAlertEnd && !_lose) HideMainPanel();
+        if (value >= gooAlertEnd && !_lose &&
+            Phantom.PhantomManager.Instance is not { UsesDefenseCrystal: true }) HideMainPanel();
     }
 
     public float GetAlertLevel()

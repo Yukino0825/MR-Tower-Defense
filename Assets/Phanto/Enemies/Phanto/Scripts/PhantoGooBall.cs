@@ -109,7 +109,7 @@ namespace Phanto
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (_hitDefense) return;
+            if (!isActiveAndEnabled || _hitDefense) return;
 
             if (_defenseTarget != null)
             {

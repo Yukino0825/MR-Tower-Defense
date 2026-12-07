@@ -93,9 +93,22 @@ namespace Phantom.EctoBlaster.Scripts
         private HapticClipPlayer _pickUpHapticPlayer;
         private bool _isVisible;
         private bool _previewSuppressed;
+        private bool _wavePreviewShown;
+        private bool _previewValid;
+        private float _previewValidSince = -1f;
+        private float _lastSurfaceTime = float.NegativeInfinity;
+        private Vector3 _previewSurfacePoint;
+        private Vector3 _previewSurfaceNormal;
+        private Vector3 _previewPoint;
+        private Vector3 _previewNormal;
+        private const float PreviewSettleSeconds = 0.12f;
+        private const float PreviewAimDistance = 1.5f;
+        private bool UsesWavePlacement => gameObject.scene.name == "GameScene";
 
         IEnumerator Start()
         {
+            if (UsesWavePlacement && placementController != Controller.Left) yield break;
+
             _blasterPreview = Instantiate(blasterPreviewPrefab, transform);
             _blasterPreview.SetActive(false);
             _blasterRangeIndicator = Instantiate(blasterRangeIndicatorPrefab, transform);
@@ -108,7 +121,13 @@ namespace Phantom.EctoBlaster.Scripts
             _pickUpHapticPlayer = new HapticClipPlayer(pickUpHaptic);
             _pickUpHapticPlayer.amplitude = hapticClipPlayerAmplitude;
 
-            if (gameObject.scene.name == "GameScene") yield break;
+            if (UsesWavePlacement)
+            {
+                foreach (var previewCollider in _blasterPreview.GetComponentsInChildren<Collider>(true))
+                    previewCollider.enabled = false;
+                _rangeIndicator.SetBlasterRangeIndicator(Vector3.one * (WaveAttackRadius * 2f));
+                yield break;
+            }
 
             if (GameplaySettingsManager.Instance.WavesAvailable)
             {
@@ -190,11 +209,7 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void Update()
         {
-            if (gameObject.scene.name == "GameScene")
-            {
-                UpdateWavePlacement(PhantomManager.Instance);
-                return;
-            }
+            if (UsesWavePlacement) return;
 
             if (PhantomManager.Instance is { GameplayInputBlocked: true })
             {
@@ -232,25 +247,84 @@ namespace Phantom.EctoBlaster.Scripts
             }
         }
 
-        private void UpdateWavePlacement(PhantomManager manager)
+        private void LateUpdate()
         {
-            if (_rangeIndicator == null) return;
-            var ray = new Ray(transform.position, transform.forward);
-            if (placementController != Controller.Left || manager == null || !manager.CanPlaceWaveTurret ||
-                !Physics.Raycast(ray, out var hit, Mathf.Infinity, meshLayerMask | blasterLayerMask,
-                    QueryTriggerInteraction.Ignore) ||
-                (meshLayerMask.value & (1 << hit.collider.gameObject.layer)) == 0 ||
-                Physics.CheckSphere(hit.point + hit.normal * 0.1f, 0.1f, blasterLayerMask, QueryTriggerInteraction.Ignore))
+            if (!UsesWavePlacement || _rangeIndicator == null) return;
+
+            var manager = PhantomManager.Instance;
+            if (manager == null || (OVRManager.instance != null && !OVRManager.hasInputFocus))
             {
                 HidePlacementPreview();
                 return;
             }
 
-            ShowRangeIndicator(hit, WaveAttackRadius * 2f);
-            _blasterPreview.SetActive(true);
-            _blasterRangeIndicator.SetActive(true);
-            if (OVRInput.GetDown(OVRInput.RawButton.LIndexTrigger, OVRInput.Controller.LTouch))
+            const OVRInput.Controller hand = OVRInput.Controller.LTouch;
+            // Leave the debug Start + X + Y occlusion chord available.
+            var toggle = OVRInput.GetDown(OVRInput.RawButton.X, hand) &&
+                         !(OVRInput.Get(OVRInput.Button.Start, OVRInput.Controller.All) &&
+                           OVRInput.Get(OVRInput.RawButton.Y, hand));
+            if (toggle) manager.ToggleWaveTurretPlacement();
+            if (!manager.CanPlaceWaveTurret)
+            {
+                HidePlacementPreview();
+                return;
+            }
+
+            var confirm = !toggle && OVRInput.GetDown(OVRInput.RawButton.LIndexTrigger, hand);
+            var ray = new Ray(transform.position, transform.forward);
+            var hasHit = Physics.Raycast(ray, out var hit, Mathf.Infinity, meshLayerMask | blasterLayerMask,
+                QueryTriggerInteraction.Ignore);
+            // Use the hit from this frame for confirmation. The smoothed pose is only for rendering.
+            var valid = hasHit && (meshLayerMask.value & (1 << hit.collider.gameObject.layer)) != 0 &&
+                        !Physics.CheckSphere(hit.point + hit.normal * 0.1f, 0.1f, blasterLayerMask,
+                            QueryTriggerInteraction.Ignore);
+            UpdateWavePreview(ray, hasHit, hit, valid);
+            if (confirm && valid)
                 PlaceWaveTurret(manager, hit);
+        }
+
+        private void UpdateWavePreview(Ray ray, bool hasHit, RaycastHit hit, bool valid)
+        {
+            var now = Time.unscaledTime;
+            if (hasHit)
+            {
+                _lastSurfaceTime = now;
+                _previewSurfacePoint = hit.point;
+                _previewSurfaceNormal = hit.normal;
+            }
+            else if (now - _lastSurfaceTime >= PreviewSettleSeconds)
+            {
+                _previewSurfacePoint = ray.GetPoint(PreviewAimDistance);
+                _previewSurfaceNormal = Vector3.up;
+            }
+
+            var blend = _wavePreviewShown ? 1f - Mathf.Exp(-24f * Time.unscaledDeltaTime) : 1f;
+            _previewPoint = Vector3.Lerp(_previewPoint, _previewSurfacePoint, blend);
+            _previewNormal = Vector3.Slerp(_wavePreviewShown ? _previewNormal : _previewSurfaceNormal,
+                _previewSurfaceNormal, blend);
+            var rotation = Quaternion.FromToRotation(Vector3.up, _previewNormal);
+            _blasterPreview.transform.SetPositionAndRotation(_previewPoint + _previewNormal * 0.015f, rotation);
+            _blasterRangeIndicator.transform.SetPositionAndRotation(_previewPoint, rotation);
+
+            if (!valid)
+            {
+                _previewValidSince = -1f;
+                _previewValid = false;
+            }
+            else
+            {
+                if (_previewValidSince < 0f) _previewValidSince = now;
+                if (!_wavePreviewShown || now - _previewValidSince >= PreviewSettleSeconds) _previewValid = true;
+            }
+
+            if (!_wavePreviewShown)
+            {
+                _blasterPreview.SetActive(true);
+                _blasterRangeIndicator.SetActive(true);
+                _wavePreviewShown = true;
+            }
+            _rangeIndicator.SetPlacementValidity(_previewValid);
+            trajectoryLine.DrawArc(_previewPoint, _previewNormal, _previewValid);
         }
 
         private void PlaceWaveTurret(PhantomManager manager, RaycastHit hit)
@@ -274,19 +348,18 @@ namespace Phantom.EctoBlaster.Scripts
             }
 
             onBlasterPlaced?.Invoke(hit);
-            HidePlacementPreview();
+            if (!manager.CanPlaceWaveTurret) HidePlacementPreview();
             placeDownSFX.PlaySfxAtPosition(hit.point);
             _placeDownHapticPlayer.Play(placementController);
         }
 
-        private void ShowRangeIndicator(RaycastHit hit, float previewDiameter = 0f)
+        private void ShowRangeIndicator(RaycastHit hit)
         {
             if (!_hasSpawned)
                 onBlasterPreview?.Invoke(hit);
 
             // Place the range indicator
-            _rangeIndicator.SetBlasterRangeIndicator(Vector3.one *
-                (previewDiameter > 0f ? previewDiameter : blastRadius * visualBlastRadius));
+            _rangeIndicator.SetBlasterRangeIndicator(Vector3.one * (blastRadius * visualBlastRadius));
             _blasterRangeIndicator.transform.position = hit.point;
             _blasterRangeIndicator.transform.up = hit.normal;
             if (_blasterPreview != null)
@@ -299,6 +372,7 @@ namespace Phantom.EctoBlaster.Scripts
         private void AttachBlaster(RaycastHit hit)
         {
             onBlasterPlaced?.Invoke(hit);
+            trajectoryLine.Hide();
             Destroy(_blasterPreview);
             // Spawn the game object
             _blaster = Instantiate(blasterPrefab, hit.point, Quaternion.identity);
@@ -357,9 +431,18 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void HidePlacementPreview()
         {
-            if (_blasterPreview != null) _blasterPreview.SetActive(false);
-            if (_blasterRangeIndicator != null) _blasterRangeIndicator.SetActive(false);
-            trajectoryLine.Hide();
+            _wavePreviewShown = false;
+            _previewValid = false;
+            _previewValidSince = -1f;
+            _lastSurfaceTime = float.NegativeInfinity;
+            if (_blasterPreview != null && _blasterPreview.activeSelf) _blasterPreview.SetActive(false);
+            if (_blasterRangeIndicator != null && _blasterRangeIndicator.activeSelf) _blasterRangeIndicator.SetActive(false);
+            if (trajectoryLine != null) trajectoryLine.Hide();
+        }
+
+        private void OnDisable()
+        {
+            if (UsesWavePlacement) HidePlacementPreview();
         }
 
         internal void ClearWavePreview()

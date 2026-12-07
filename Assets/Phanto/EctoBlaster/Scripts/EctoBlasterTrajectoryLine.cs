@@ -1,9 +1,6 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 using Meta.XR.Samples;
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using Phantom.EctoBlaster.Scripts;
 using UnityEngine;
 
@@ -30,6 +27,8 @@ public class EctoBlasterTrajectoryLine : MonoBehaviour
     // Private members
     private LineRenderer _lineRenderer;
     private EctoBlasterSpawner _blasterSpawner;
+    private MaterialPropertyBlock _previewProperties;
+    private static readonly int ValidPlacement = Shader.PropertyToID("_ValidPlacement");
 
     private void Awake()
     {
@@ -39,18 +38,17 @@ public class EctoBlasterTrajectoryLine : MonoBehaviour
         _lineRenderer.positionCount = positionCount;
         _lineRenderer.widthCurve = arcCurve;
         _blasterSpawner.onBlasterPreview.AddListener(OnNewBlasterHit);
-        _blasterSpawner.onBlasterPlaced.AddListener(OnBlasterPlaced);
     }
 
     private void OnDestroy()
     {
         _blasterSpawner.onBlasterPreview.RemoveListener(OnNewBlasterHit);
-        _blasterSpawner.onBlasterPlaced.RemoveListener(OnBlasterPlaced);
     }
 
     public void Show(bool visible = true)
     {
-        _lineRenderer.enabled = visible;
+        if (_lineRenderer != null && _lineRenderer.enabled != visible)
+            _lineRenderer.enabled = visible;
     }
 
     public void Hide()
@@ -58,22 +56,25 @@ public class EctoBlasterTrajectoryLine : MonoBehaviour
         Show(false);
     }
 
-    private void OnBlasterPlaced(RaycastHit arg0)
-    {
-        _lineRenderer.enabled = false;
-    }
-
     private void OnNewBlasterHit(RaycastHit hit)
     {
-        _lineRenderer.enabled = true;
+        DrawArc(hit.point, hit.normal, true);
+    }
 
-        var step = Vector3.Distance(transform.position, hit.point) / positionCount;
-
-        for (int i = 0; i < positionCount; i++)
+    internal void DrawArc(Vector3 end, Vector3 normal, bool valid)
+    {
+        var start = transform.position;
+        for (var i = 0; i < positionCount; i++)
         {
-            var position = SampleParabola(transform.position, hit.point, arcHeight, step * i, hit.normal);
+            var t = (float)i / Mathf.Max(1, positionCount - 1);
+            var position = SampleParabola(start, end, arcHeight, t, normal);
             _lineRenderer.SetPosition(i, position);
         }
+
+        _previewProperties ??= new MaterialPropertyBlock();
+        _previewProperties.SetFloat(ValidPlacement, valid ? 1f : 0f);
+        _lineRenderer.SetPropertyBlock(_previewProperties);
+        Show();
     }
 
     /// <summary>

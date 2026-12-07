@@ -956,7 +956,7 @@ Transform:
   m_GameObject: {fileID: 6476109288274323002}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000021855698, y: -0.0000014603136, z: 2.9976018e-14, w: 1}
-  m_LocalPosition: {x: 0, y: 0.085, z: 0.366}
+  m_LocalPosition: {x: 0, y: 0.008665, z: 0.17101}
   m_LocalScale: {x: 0.37714356, y: 0.37714356, z: 0.37714356}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -986,6 +986,8 @@ MonoBehaviour:
   bulletMaterial: {fileID: 2100000, guid: 75c55f5e766f4a42afe20c8b504c6ce3, type: 2}
   automaticEnabled: 0
   triggerButton: 201326592
+  playerDamageMultiplier: 2
+  playerFireRateMultiplier: 0.7
   playHaptics: 1
   playAnimations: 1
   hapticClip: {fileID: 2460798210113038985, guid: 5961a4d6cae0b054c86b646d705d239f, type: 3}
@@ -1148,8 +1150,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8584299649552358312}
-  - component: {fileID: 8584299649553161096}
-  - component: {fileID: 8584299649554258248}
   m_Layer: 0
   m_Name: HoseNozzle
   m_TagString: Untagged
@@ -1173,15 +1173,49 @@ Transform:
   - {fileID: 4538709662848589157}
   - {fileID: 2822168206756441401}
   - {fileID: 170707554515807939}
+  - {fileID: 6817325094861955141}
   m_Father: {fileID: 5380885402329565029}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6817325094861955140
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6817325094861955141}
+  - component: {fileID: 8584299649553161096}
+  - component: {fileID: 8584299649554258248}
+  m_Layer: 0
+  m_Name: WeaponModel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6817325094861955141
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6817325094861955140}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8584299649552358312}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!33 &8584299649553161096
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8584299649552320392}
+  m_GameObject: {fileID: 6817325094861955140}
   m_Mesh: {fileID: -2648011466824825206, guid: 5cce18137e9caa0468b434a42bdc65b6, type: 3}
 --- !u!23 &8584299649554258248
 MeshRenderer:
@@ -1189,7 +1223,7 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8584299649552320392}
+  m_GameObject: {fileID: 6817325094861955140}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1

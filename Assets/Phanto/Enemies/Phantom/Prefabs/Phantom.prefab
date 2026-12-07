@@ -456,6 +456,7 @@ MonoBehaviour:
   head: {fileID: 776114613758611388}
   peakHeight: 0.3
   animationMultiplier: 4
+  phantomMoveSpeedMultiplier: 0.7
 --- !u!114 &8396902374163856427
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -513,6 +514,7 @@ MonoBehaviour:
     m_Bits: 256
   specialLayerDamageScale: 40
   playSounds: 1
+  enableHitDodge: 0
   thoughtBubbleController: {fileID: 2232088202137039598}
 --- !u!114 &1460195171980749773
 MonoBehaviour:

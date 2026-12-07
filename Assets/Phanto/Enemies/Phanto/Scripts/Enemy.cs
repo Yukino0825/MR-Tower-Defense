@@ -28,6 +28,7 @@ namespace Phanto
 
         [SerializeField] private float initialHealth = 100f;
         internal float HealthMultiplier { get; set; } = 1f;
+        internal float FlightSpeedMultiplier { get; set; } = 1f;
         internal float MaxHealth => initialHealth * HealthMultiplier;
 
         [SerializeField] public bool invulnerable;
@@ -182,6 +183,7 @@ namespace Phanto
                 targetVel.normalized * maxVelocity,
                 easingDists.y * (Mathf.Sqrt(targetVel.magnitude) - easingDists.x));
             var reachedTarget = targetVel.sqrMagnitude <= 0.1f;
+            targetVel *= FlightSpeedMultiplier;
 #if UNITY_6000_0_OR_NEWER
             targetVel -= rigidbody.linearVelocity;
 #else
@@ -214,7 +216,7 @@ namespace Phanto
             var circleRadius = targetVel.magnitude;
             targetVel = Vector3.ProjectOnPlane(targetVel, Vector3.up).normalized;
             targetVel = Vector3.Cross(targetVel, Vector3.up);
-            targetVel = (clockwise ? maxVelocity : -maxVelocity) * targetVel;
+            targetVel = (clockwise ? maxVelocity : -maxVelocity) * FlightSpeedMultiplier * targetVel;
 
             var closeVel = rigidbody.position + Time.fixedDeltaTime * targetVel;
             closeVel -= circleCenter;
@@ -239,7 +241,7 @@ namespace Phanto
 
         public void MoveAlong(Vector3 dir)
         {
-            var targetVel = maxVelocity * dir;
+            var targetVel = maxVelocity * FlightSpeedMultiplier * dir;
 
             var hoverNoise = Vector3.up;
             if (hoverRadius != 0f) hoverNoise *= 0.5f * hoverRadius * GenerateHoverSin(HoverComponent.Y, 2f * Mathf.PI);

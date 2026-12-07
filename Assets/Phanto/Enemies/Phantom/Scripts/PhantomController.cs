@@ -61,6 +61,7 @@ namespace Phantom
         private float peakHeight = 0.3f;
 
         [SerializeField] private float animationMultiplier = 1.0f;
+        [SerializeField, Min(0.01f)] private float phantomMoveSpeedMultiplier = 0.70f;
 
         private readonly Vector3[] _pathCorners = new Vector3[256];
 
@@ -135,11 +136,13 @@ namespace Phantom
                 yield break;
             }
 
-            yield return new WaitUntil(() => _gameplaySettingsReady);
-            // Set phantom speed depending on settings
+            if (!_gameplaySettingsReady) yield return new WaitUntil(() => _gameplaySettingsReady);
+            // Read each wave's unscaled speed again when a pooled Phantom is enabled.
             _defaultSpeed = _gameplaySettingsManager.gameplaySettings.CurrentPhantomSetting.Speed;
             _currentSpeed = _defaultSpeed;
-            navMeshAgent.speed = _currentSpeed;
+            _currentTurnDPS = turnDegreesPerSecond;
+            navMeshAgent.speed = _defaultSpeed * (_phantomManager is PhantomManager { UsesDefenseCrystal: true }
+                ? phantomMoveSpeedMultiplier : 1f);
         }
 
         private void OnDisable()
@@ -547,6 +550,7 @@ namespace Phantom
             var deltaTime = Time.deltaTime;
 
             var magnitude = desiredVelocity.magnitude;
+            // Desired velocity already includes the navigation speed multiplier.
             var walkSpeed = magnitude * _currentSpeed * animationMultiplier;
 
             // Set the leg's layer weight based on if we are animating legs or not.
