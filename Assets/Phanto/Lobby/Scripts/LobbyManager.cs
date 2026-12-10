@@ -38,10 +38,13 @@ public class LobbyManager : MonoBehaviour
     [SerializeField] private HapticCollection uiHaptics;
     [SerializeField] private Texture2D startupCover;
     [SerializeField] private TMP_FontAsset startupFont;
+    [SerializeField] private Phantom.PhantomManager gameRulesPrefab;
+    [SerializeField] private GameplaySettings gameWaveSettings;
 
     [Header("Lobby cards")]
     [SerializeField, Min(0.1f)] private float lobbyCardScaleMultiplier = 1.5f;
-    [SerializeField, Min(0.1f)] private float roomCardDistance = MRForegroundUI.RoomCardDistance;
+    private const float OriginalRoomCardDepth = 1.2f;
+    private const float OriginalCoverDepth = 1.4f;
     [SerializeField, Min(0f)] private float roomCardCenterOffset = 0.27f;
 
     private const float RoomLoadTimeout = 20f;
@@ -66,10 +69,13 @@ public class LobbyManager : MonoBehaviour
     private bool _inputReady;
     private bool _rescanning;
     private Canvas _coverCanvas;
+    private LobbyGameGuide _guide;
     private Coroutine _roomLoadWatchdog;
     private bool _cardsShown;
     private bool _invalidCardConfiguration;
     private Transform _cardView;
+    private Vector3 _roomCardsBaseScale;
+    private (GameObject Root, Vector3 BaseScale)[] _noticeCards;
     private bool _coverInputSampled;
     private OVRInput.RawButton _coverHeldButtons;
     private bool _coverSpaceHeld;
@@ -85,10 +91,14 @@ public class LobbyManager : MonoBehaviour
 
     private void Awake()
     {
-        InstructionsPrefab.transform.localScale *= lobbyCardScaleMultiplier;
-        PermissionParent.transform.localScale *= lobbyCardScaleMultiplier;
-        PermissionDontAskAgain.transform.localScale *= lobbyCardScaleMultiplier;
-        NoSceneModelParent.transform.localScale *= lobbyCardScaleMultiplier;
+        _roomCardsBaseScale = InstructionsPrefab.transform.lossyScale * lobbyCardScaleMultiplier;
+        _noticeCards = new[]
+        {
+            (PermissionParent, PermissionParent.transform.localScale * lobbyCardScaleMultiplier),
+            (PermissionDontAskAgain, PermissionDontAskAgain.transform.localScale * lobbyCardScaleMultiplier),
+            (NoSceneModelParent, NoSceneModelParent.transform.localScale * lobbyCardScaleMultiplier)
+        };
+        UpdateRulesCard();
         _showingTitle = true;
         Debug.Log($"[Lobby] Awake: scene={gameObject.scene.name}，等待封面輸入。", this);
         InstructionsPrefab.SetActive(false);
@@ -101,6 +111,35 @@ public class LobbyManager : MonoBehaviour
         // If permission is already granted, this subscription invokes the callback synchronously.
         ScenePermissionGrantedBroadcaster.PermissionGrantedEvent += ActOnPermissionGranted;
         Debug.Log($"[Lobby] SceneDataLoaded 已訂閱。快取就緒={_dataLoader.TryGetLoadedSceneRoot(out _)}。", this);
+    }
+
+    private void UpdateRulesCard()
+    {
+        var healing = gameRulesPrefab != null
+            ? gameRulesPrefab.ConfiguredDefenseHealing
+            : new Phantom.DefenseHealingSettings(true, 100, 100f);
+        _guide = new LobbyGameGuide(gameWaveSettings != null ? gameWaveSettings.MaxWaves : 5,
+            Phantom.PhantomManager.MaxUpgradeLevel,
+            gameRulesPrefab != null ? gameRulesPrefab.ConfiguredGroundKillReward : 10,
+            gameRulesPrefab != null ? gameRulesPrefab.ConfiguredFlyingKillReward : 50,
+            healing.IsAvailable, healing.Cost, healing.Amount);
+
+        var rules = InstructionsPrefab.transform.Find("Instructions/Modal/Instructions")?.GetComponent<TMP_Text>();
+        if (rules != null) rules.text = _guide.RoomCardText;
+    }
+
+    private static void StyleCardHint(Canvas canvas)
+    {
+        var button = canvas.transform.Find("Modal/button");
+        var label = button != null ? button.Find("text")?.GetComponent<TMP_Text>() : null;
+        if (label == null) return;
+        label.enableAutoSizing = false;
+        label.fontSize = 26f;
+        label.color = Color.white;
+        label.alignment = TextAlignmentOptions.Center;
+        label.rectTransform.sizeDelta = new Vector2(282.41f, 42f);
+        if (button.TryGetComponent<Image>(out var backing))
+            backing.color = new Color(0.12f, 0.10f, 0.16f, 0.92f);
     }
 
     private void StartRoomSetup()
@@ -120,10 +159,11 @@ public class LobbyManager : MonoBehaviour
         Debug.Log("[Lobby] Start: 準備顯示封面。", this);
 
         var deadline = Time.realtimeSinceStartup + 5f;
-        while (CameraRig.Instance == null && Time.realtimeSinceStartup < deadline)
+        Transform head;
+        while ((head = GetHeadView()) == null && Time.realtimeSinceStartup < deadline)
             yield return null;
 
-        if (CameraRig.Instance == null || startupCover == null || startupFont == null)
+        if (head == null || startupCover == null || startupFont == null)
         {
             Debug.LogError("[Lobby] 開場封面缺少相機、圖片或字型，進入房間設定。", this);
             _showingTitle = false;
@@ -131,7 +171,7 @@ public class LobbyManager : MonoBehaviour
             yield break;
         }
 
-        CreateCover(CameraRig.Instance.CenterEyeAnchor);
+        CreateCover(head);
         _inputReady = false;
         _coverInputSampled = false;
         Debug.Log($"[Lobby] 封面 Canvas 已建立，active={_coverCanvas.isActiveAndEnabled}，" +
@@ -147,30 +187,8 @@ public class LobbyManager : MonoBehaviour
         _coverCanvas.renderMode = RenderMode.WorldSpace;
         var coverRect = (RectTransform)coverObject.transform;
         coverRect.SetParent(head, false);
-        coverRect.localPosition = new Vector3(0f, 0f, 1.4f);
-        coverRect.localScale = Vector3.one * 0.0008f;
-        coverRect.sizeDelta = new Vector2(1280f, 816f);
-
-        var imageObject = new GameObject("Tower Defense Cover", typeof(RectTransform), typeof(RawImage));
-        imageObject.transform.SetParent(coverRect, false);
-        var image = imageObject.GetComponent<RawImage>();
-        image.texture = startupCover;
-        image.raycastTarget = false;
-        var aspect = (float)startupCover.width / startupCover.height;
-        var height = Mathf.Min(720f, 1280f / aspect);
-        image.rectTransform.sizeDelta = new Vector2(height * aspect, height);
-        image.rectTransform.anchoredPosition = new Vector2(0f, 48f);
-
-        var hintObject = new GameObject("Continue Prompt", typeof(RectTransform), typeof(TextMeshProUGUI));
-        hintObject.transform.SetParent(coverRect, false);
-        var hint = hintObject.GetComponent<TextMeshProUGUI>();
-        hint.font = startupFont;
-        hint.text = "按任意鍵繼續";
-        hint.fontSize = 44f;
-        hint.alignment = TextAlignmentOptions.Center;
-        hint.raycastTarget = false;
-        hint.rectTransform.sizeDelta = new Vector2(1280f, 96f);
-        hint.rectTransform.anchoredPosition = new Vector2(0f, -360f);
+        FrontUiDepth.PlaceHeadChild(coverRect, OriginalCoverDepth, 0.0008f);
+        _guide.BuildCover(coverRect, startupCover, startupFont);
         MRForegroundUI.Apply(coverObject);
     }
 
@@ -179,6 +197,8 @@ public class LobbyManager : MonoBehaviour
         ScenePermissionGrantedBroadcaster.PermissionGrantedEvent -= ActOnPermissionGranted;
         if (_dataLoader != null) _dataLoader.SceneDataLoaded.RemoveListener(OnRoomDataLoaded);
         if (_coverCanvas != null) Destroy(_coverCanvas.gameObject);
+        if (InstructionsPrefab != null && InstructionsPrefab.transform.parent == null)
+            Destroy(InstructionsPrefab);
     }
 
     private void OnEnable()
@@ -201,11 +221,14 @@ public class LobbyManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (_showingTitle && _coverCanvas != null)
+            FrontUiDepth.PlaceHeadChild(_coverCanvas.transform, OriginalCoverDepth, 0.0008f);
+
         if (!_cardsShown && !_showingTitle && _permissionGranted && !_sceneTransitionRequested && !_rescanning)
             ShowRoomSetupCards();
 
-        if (_cardsShown && _cardView != null)
-            PositionRoomSetupCards();
+        if (!_cardsShown && !_showingTitle)
+            PositionNoticeCards();
     }
 
     private void Update()
@@ -475,8 +498,16 @@ public class LobbyManager : MonoBehaviour
 
         if (!_roomModelLoaded && !_dataLoader.TryGetLoadedSceneRoot(out _)) return;
         _roomModelLoaded = true;
-        _cardView = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : Camera.main?.transform;
-        if (_cardView == null) return;
+        var head = GetHeadView();
+        if (ApplicationUtils.IsVR() && (OVRManager.instance == null ||
+            !OVRPlugin.GetNodeOrientationValid(OVRPlugin.Node.EyeCenter) ||
+            !OVRPlugin.GetNodePositionValid(OVRPlugin.Node.EyeCenter)))
+            return;
+        var verticalOffset = gameRulesPrefab != null
+            ? gameRulesPrefab.ConfiguredShopVerticalOffset
+            : Phantom.PhantomManager.DefaultShopVerticalOffset;
+        if (!Phantom.UpgradeShopUI.TryGetPanelPose(head, FrontUiDepth.Metres, verticalOffset, out var pose))
+            return;
 
         if (InstructionsPrefab.transform.childCount != 2 ||
             !InstructionsPrefab.transform.GetChild(0).TryGetComponent<Canvas>(out var firstCanvas) ||
@@ -492,7 +523,9 @@ public class LobbyManager : MonoBehaviour
         PermissionParent.SetActive(false);
         PermissionDontAskAgain.SetActive(false);
         NoSceneModelParent.SetActive(false);
-        PositionRoomSetupCards();
+        PositionRoomSetupCards(pose);
+        StyleCardHint(firstCanvas);
+        StyleCardHint(secondCanvas);
         MRForegroundUI.Apply(InstructionsPrefab);
         firstCanvas.enabled = true;
         secondCanvas.enabled = true;
@@ -507,13 +540,38 @@ public class LobbyManager : MonoBehaviour
         Debug.Log("[Lobby] 字卡顯示完成，等待控制器放開。", this);
     }
 
-    private void PositionRoomSetupCards()
+    private static Transform GetHeadView()
+    {
+        var head = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : null;
+        return head != null && head.gameObject.activeInHierarchy ? head : Camera.main?.transform;
+    }
+
+    private void PositionRoomSetupCards(Pose pose)
     {
         var cards = InstructionsPrefab.transform;
-        MRForegroundUI.PositionCard(cards, _cardView, distance: roomCardDistance);
-        var offset = cards.right * roomCardCenterOffset;
+        var ratio = FrontUiDepth.Metres / OriginalRoomCardDepth;
+        cards.SetParent(null, true);
+        cards.localScale = _roomCardsBaseScale * ratio;
+        cards.SetPositionAndRotation(pose.position, pose.rotation);
+        var offset = cards.right * (roomCardCenterOffset * ratio);
         cards.GetChild(0).SetPositionAndRotation(cards.position + offset, cards.rotation);
         cards.GetChild(1).SetPositionAndRotation(cards.position - offset, cards.rotation);
+    }
+
+    private void PositionNoticeCards()
+    {
+        foreach (var (root, baseScale) in _noticeCards)
+        {
+            if (!root.activeSelf) continue;
+            if (_cardView == null)
+                _cardView = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : Camera.main?.transform;
+            if (_cardView == null) return;
+
+            var depth = FrontUiDepth.CameraPlaneDistance(_cardView.forward.y);
+            root.transform.localScale = baseScale * (depth / OriginalRoomCardDepth);
+            MRForegroundUI.PositionCard(root.transform, _cardView, distance: depth, verticalOffset: 0f);
+            MRForegroundUI.Apply(root);
+        }
     }
 
     private static void LogCardState(Canvas card)

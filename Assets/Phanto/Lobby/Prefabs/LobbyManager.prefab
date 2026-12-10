@@ -277,6 +277,8 @@ MonoBehaviour:
   uiHaptics: {fileID: 11400000, guid: a7ef0db33f71f704f8309f69667f63a1, type: 2}
   startupCover: {fileID: 2800000, guid: 3da1cc35b51c433397f33060fd6ce044, type: 3}
   startupFont: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
+  gameRulesPrefab: {fileID: 862779744930300093, guid: e33285f5bac198944b5d08578fb5967b, type: 3}
+  gameWaveSettings: {fileID: 11400000, guid: 584973a8f87774b4992f3d83fd5ff30a, type: 2}
 --- !u!1 &6540979880228153565
 GameObject:
   m_ObjectHideFlags: 0
@@ -1447,7 +1449,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3530209331200107538, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_text
-      value: 按住扳機鍵重新掃描
+      value: 按左扳機重建房間
       objectReference: {fileID: 0}
     - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_text
@@ -1613,9 +1615,33 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 3530209331200107538, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_text
+      value: 按右扳機進入遊戲
+      objectReference: {fileID: 0}
     - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_text
-      value: "<b>遊戲說明</b>\n守住綠色水晶並完成五波即可獲勝。\n據點生命值歸零即失敗。\n\n右手 A：確認放置防守據點。右扳機：戰鬥射擊。\n每波準備與戰鬥各 30 秒。\n左手 X：開啟／取消砲台放置模式。\n左扳機：確認放置砲台，成功後關閉預覽。\n右手 B：僅準備階段開關商店，戰鬥開始時自動關閉。\n正式升級尚未開放，未來升級效果持續至本局結束。\n\n空中與地面敵人每波同時進攻。\n紅晶、飛行敵人與砲台額度隨波次增加。"
+      value: "<size=30><b>遊戲說明</b></size>\n綠色據點守滿五波即獲勝，HP 歸零即失敗。\n<b>操作</b>\n右手 A：瞄準合法地面放據點；右扳機：射擊\n左手 X：切換砲台放置；左扳機：放置\n<b>點數與商店</b>\n玩家或砲台擊殺：地面 10 點、空中 50 點。\n守完每波領生存獎勵；準備時按右手 B 開關商店。\n右手光線瞄準、右扳機購買；戰鬥時關閉。\n武器、砲台皆可升級傷害與射速（最高 Lv.4）。\n花 100 點最多回復 100 HP，升級與回復跨波保留。\n<b>結算</b>\n勝敗皆有統計及總分榜；消費不減累計總分。"
+      objectReference: {fileID: 0}
+    - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_enableAutoSizing
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_fontSize
+      value: 22
+      objectReference: {fileID: 0}
+    - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_fontSizeBase
+      value: 22
+      objectReference: {fileID: 0}
+    - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 440
+      objectReference: {fileID: 0}
+    - target: {fileID: 2270420755270079874, guid: d41d030dde1c18646836b9675ad54311, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: -163
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 5595309801662110460, guid: d41d030dde1c18646836b9675ad54311, type: 3}

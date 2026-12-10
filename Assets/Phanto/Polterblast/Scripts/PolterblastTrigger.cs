@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Phanto;
 using Phanto.Audio.Scripts;
+using Phantom;
 using UnityEngine;
 using Oculus.Haptics;
 using Object = UnityEngine.Object;
@@ -79,10 +80,14 @@ public class PolterblastTrigger : MonoBehaviour
     public ParticleSystem EctoParticleSystem => ectoParticleSystem;
     public Vector3 Position => transform.position;
     private bool _waitForTriggerRelease;
+    private PhantomManager _upgradeMatch;
+    private bool _listeningForUpgrades;
+    private float _effectiveDamageMultiplier;
+    private float _effectiveShotInterval;
     internal System.Func<bool> AutomaticTargetValid { get; set; }
 
-    private bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
-    internal float ProjectileDamageMultiplier => IsTurretWeapon ? turretDamageMultiplier : playerDamageMultiplier;
+    internal bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
+    internal float ProjectileDamageMultiplier => _effectiveDamageMultiplier;
 
     internal static void LogProjectileHit(GameObject source, Enemy target, int hitCount, float previousHealth)
     {
@@ -119,6 +124,7 @@ public class PolterblastTrigger : MonoBehaviour
 
     private void OnEnable()
     {
+        BindCombatUpgrades(gameObject.scene.name == "GameScene" ? PhantomManager.Instance : null);
         if (!triggerDictionary.TryAdd(ectoParticleSystem.gameObject, this))
         {
             Debug.LogWarning("double registering particle system");
@@ -127,6 +133,7 @@ public class PolterblastTrigger : MonoBehaviour
 
     private void OnDisable()
     {
+        BindCombatUpgrades(null);
         StopHapticLoop();
         if (IsTurretWeapon) ResetShotTiming();
 
@@ -136,6 +143,66 @@ public class PolterblastTrigger : MonoBehaviour
     private void OnDestroy()
     {
         _hapticClipPlayer?.Dispose();
+    }
+
+    internal void BindCombatUpgrades(PhantomManager match)
+    {
+        if (match != null && (!match.UsesDefenseCrystal || match.gameObject.scene != gameObject.scene))
+            match = null;
+
+        if (_upgradeMatch != match || match == null)
+        {
+            if (_listeningForUpgrades && _upgradeMatch != null)
+                _upgradeMatch.FormalUpgradePurchased -= OnFormalUpgradePurchased;
+            _listeningForUpgrades = false;
+            _upgradeMatch = match;
+        }
+        if (isActiveAndEnabled && _upgradeMatch != null && !_listeningForUpgrades)
+        {
+            _upgradeMatch.FormalUpgradePurchased += OnFormalUpgradePurchased;
+            _listeningForUpgrades = true;
+        }
+
+        RefreshCombatUpgrades();
+    }
+
+    private UpgradeShopUI.UpgradeTarget UpgradeTarget =>
+        IsTurretWeapon ? UpgradeShopUI.UpgradeTarget.Turret : UpgradeShopUI.UpgradeTarget.Weapon;
+
+    private void OnFormalUpgradePurchased(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat, int level)
+    {
+        if (isActiveAndEnabled && _upgradeMatch != null && !_upgradeMatch.IsGameEnded && target == UpgradeTarget)
+            RefreshCombatUpgrades();
+    }
+
+    private void RefreshCombatUpgrades()
+    {
+        var target = UpgradeTarget;
+        var isTurret = target == UpgradeShopUI.UpgradeTarget.Turret;
+        var baseDamage = isTurret ? turretDamageMultiplier : playerDamageMultiplier;
+        var baseRate = isTurret ? turretFireRateMultiplier : playerFireRateMultiplier;
+        var damageBonus = _upgradeMatch != null
+            ? _upgradeMatch.GetCombatUpgradeBonus(target, UpgradeShopUI.UpgradeStat.Damage) : 0f;
+        var rateBonus = _upgradeMatch != null
+            ? _upgradeMatch.GetCombatUpgradeBonus(target, UpgradeShopUI.UpgradeStat.FireRate) : 0f;
+
+        _effectiveDamageMultiplier = CombatUpgradeMath.DamageMultiplier(baseDamage, damageBonus);
+        var interval = CombatUpgradeMath.ShotInterval(FireInterval, baseRate, rateBonus);
+        if (_effectiveShotInterval != interval)
+        {
+            _effectiveShotInterval = interval;
+            _nextShotTime = _lastShotTime + interval;
+        }
+
+        if (_upgradeMatch != null && _upgradeMatch.Score != null && _upgradeMatch.LogCombatUpgrades)
+        {
+            var damageLevel = _upgradeMatch.GetUpgradeLevel(target, UpgradeShopUI.UpgradeStat.Damage);
+            var rateLevel = _upgradeMatch.GetUpgradeLevel(target, UpgradeShopUI.UpgradeStat.FireRate);
+            var baseShotsPerSecond = 1f / CombatUpgradeMath.ShotInterval(FireInterval, baseRate, 0f);
+            Debug.Log($"[Upgrade] {target} Damage Lv.{damageLevel} FireRate Lv.{rateLevel}; " +
+                      $"BaseDamageMultiplier={baseDamage:F4} EffectiveDamageMultiplier={_effectiveDamageMultiplier:F4}; " +
+                      $"BaseFireRate={baseShotsPerSecond:F4} EffectiveFireRate={1f / interval:F4} (nominal shots/s).", this);
+        }
     }
 
     private void Update()
@@ -152,8 +219,7 @@ public class PolterblastTrigger : MonoBehaviour
             if (!held) _waitForTriggerRelease = false;
         }
 
-        var rateMultiplier = IsTurretWeapon ? turretFireRateMultiplier : playerFireRateMultiplier;
-        var interval = FireInterval / (float.IsFinite(rateMultiplier) ? Mathf.Max(0.01f, rateMultiplier) : 1f);
+        var interval = _effectiveShotInterval;
         if (_triggerPulled)
         {
             var now = Time.timeAsDouble;

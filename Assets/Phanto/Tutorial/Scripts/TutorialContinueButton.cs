@@ -1,5 +1,6 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
+using System;
 using Meta.XR.Samples;
 using Oculus.Haptics;
 using UnityEngine;
@@ -33,6 +34,14 @@ public class TutorialContinueButton : MonoBehaviour
     [SerializeField] private OVRInput.RawButton restartGameButton;
     private float currentAnimTime;
     private float currentButtonTime;
+    private bool _formalResultPrompt;
+    private bool _continueRequested;
+    private Action _onResultContinue;
+    private bool _resultTriggerReleased;
+    private int _openedFrame;
+
+    private const OVRInput.RawButton ResultConfirmButton = OVRInput.RawButton.RIndexTrigger;
+    private const OVRInput.Controller ResultController = OVRInput.Controller.RTouch;
 
     [SerializeField] private HapticCollection hapticCollection;
 
@@ -104,15 +113,55 @@ public class TutorialContinueButton : MonoBehaviour
         transform.localScale = Vector3.zero;
         currentAnimTime = 0;
         currentButtonTime = 0;
+        _continueRequested = false;
+        _resultTriggerReleased = false;
+        _openedFrame = Time.frameCount;
         continueButton.SetActive(false);
     }
 
     private void CheckButtonAction()
     {
-        if (useButtonAction && (OVRInput.GetDown(restartGameButton) || PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(TutorialManager.ACTION_KEY)))
+        if (_continueRequested) return;
+
+        if (_formalResultPrompt)
         {
-            SceneManager.LoadSceneAsync(RESTART_SCENE);
+            if (!IsFormalResultConfirmed()) return;
         }
+        else if (!useButtonAction || (!OVRInput.GetDown(restartGameButton) &&
+                 !PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(TutorialManager.ACTION_KEY)))
+        {
+            return;
+        }
+
+        _continueRequested = true;
+        if (_onResultContinue != null) _onResultContinue.Invoke();
+        else SceneManager.LoadSceneAsync(RESTART_SCENE);
+    }
+
+    private bool IsFormalResultConfirmed()
+    {
+        if (_openedFrame == Time.frameCount) return false;
+        if (OVRManager.instance != null && !OVRManager.hasInputFocus)
+        {
+            _resultTriggerReleased = false;
+            return false;
+        }
+
+        if (!_resultTriggerReleased)
+        {
+            _resultTriggerReleased = !OVRInput.Get(ResultConfirmButton, ResultController);
+            return false;
+        }
+
+        return OVRInput.GetDown(ResultConfirmButton, ResultController) ||
+               PhantoUtils.VR.ApplicationUtils.ReadKeyboardShortcut(TutorialManager.ACTION_KEY);
+    }
+
+    internal void SetResultPrompt(GameObject prompt, Action onContinue = null)
+    {
+        continueButton = prompt;
+        _onResultContinue = onContinue;
+        _formalResultPrompt = true;
     }
 
     #endregion
