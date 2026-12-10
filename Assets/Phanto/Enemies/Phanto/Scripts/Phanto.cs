@@ -245,6 +245,7 @@ namespace Phanto
         {
             if (_defenseOrigin == null) return false;
             enemy.rigidbody.position = DefenseSpawnPosition();
+            enemy.RestartScoreLife();
             PlayDefenseAppearance();
             return true;
         }

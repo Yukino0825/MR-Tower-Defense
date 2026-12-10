@@ -96,9 +96,32 @@ namespace Phantom
         [SerializeField, Min(0.1f)] private float minRedCrystalDefenseDistance = 0.65f;
         [SerializeField, Min(0.1f)] private float minRedCrystalSpacing = 0.6f;
 
+        [Header("Match score")]
+        [SerializeField, Min(0)] private int groundKillReward = 10;
+        [SerializeField, Min(0)] private int flyingKillReward = 50;
+        [SerializeField, Min(0)] private int[] waveSurvivalRewards = { 100, 150, 200, 250, 300 };
+        [SerializeField] private bool logScoreChanges;
+
+        [Header("Match results")]
+        [SerializeField] private bool logMatchResults;
+        [SerializeField, Tooltip("Keep this debug match out of the local score leaderboard.")]
+        private bool excludeMatchFromLeaderboard;
+        private System.Guid _matchId;
+        private string _scoreRuleset;
+        private bool _canRankMatch;
+        public MatchResult Result { get; private set; }
+        internal ScoreLeaderboard.Standing ResultStanding { get; private set; }
+
+        [Header("Score HUD")]
+        [SerializeField] private Vector2 handPointsPosition = new(0f, -264f);
+        [SerializeField] private Vector2 killRewardPosition = new(0f, -362f);
+        [SerializeField, Min(0f)] private float waveRewardGap = 28f;
+        [SerializeField, Min(0.05f)] private float killRewardSeconds = 1f;
+        [SerializeField, Min(0.05f)] private float waveRewardSeconds = 2f;
+
         [Header("Defense crystal")]
         [SerializeField] private TMP_FontAsset defenseFont;
-        [SerializeField, Min(0.1f)] private float placementPromptDistance = 2f;
+        private const float OriginalPlacementPromptDepth = 2f;
         [SerializeField, Min(0.0001f)] private float placementPromptScale = 0.00135f;
         [FormerlySerializedAs("defensePromptScaleMultiplier")]
         [SerializeField, Min(0.1f)] private float roomSetupErrorScaleMultiplier = 1f;
@@ -109,8 +132,7 @@ namespace Phantom
         [SerializeField, Min(0.01f)] private float placementCrystalRadius = 0.10f;
         [SerializeField, Min(0.01f)] private float placementCrystalHeight = 0.31f;
         [SerializeField, Min(0f)] private float placementObstacleClearance = 0.03f;
-        [FormerlySerializedAs("defenseHealthHudDistance")]
-        [SerializeField, Min(0.1f)] private float frontHudDistance = 2f;
+        private const float OriginalFrontHudDepth = 2f;
         [FormerlySerializedAs("defenseHealthHudScale")]
         [SerializeField, Min(0.0001f)] private float frontHudScale = 0.0012f;
         [SerializeField] private float frontHudVerticalOffset = 0.2667f;
@@ -123,26 +145,60 @@ namespace Phantom
         [SerializeField, Min(0f)] private float phantoDamage = 30f;
         [SerializeField, Min(0.01f)] private float phantoAttackInterval = 5f;
 
+        [Header("Defense Healing")]
+        [SerializeField] private bool enableDefenseHealing = true;
+        [SerializeField, Min(1)] private int defenseHealingCost = 100;
+        [SerializeField, Min(0.01f)] private float defenseHealingAmount = 100f;
+        internal DefenseHealingSettings DefenseHealing { get; private set; }
+        internal DefenseHealingSettings ConfiguredDefenseHealing =>
+            new(enableDefenseHealing && !simulateShopUpgrades, defenseHealingCost, defenseHealingAmount);
+        internal int ConfiguredGroundKillReward => Mathf.Max(0, groundKillReward);
+        internal int ConfiguredFlyingKillReward => Mathf.Max(0, flyingKillReward);
+        internal float DefenseHealth => _defenseHealth;
+        internal float DefenseMaximumHealth => maximumHealth;
+
         [Header("Upgrade shop")]
         [SerializeField, Tooltip("Show match-only test levels in the shop without applying combat upgrades.")]
-        private bool simulateShopUpgrades = true;
-        [SerializeField, Min(0.25f)] private float shopDistance = 1.5f;
-        [SerializeField] private float shopVerticalOffset = -0.27f;
+        private bool simulateShopUpgrades;
+        [SerializeField] private int[] weaponDamagePrices = ShopUpgradeTransactions.CreateDefaultPrices();
+        [SerializeField] private int[] weaponFireRatePrices = ShopUpgradeTransactions.CreateDefaultPrices();
+        [SerializeField] private int[] turretDamagePrices = ShopUpgradeTransactions.CreateDefaultPrices();
+        [SerializeField] private int[] turretFireRatePrices = ShopUpgradeTransactions.CreateDefaultPrices();
+        internal const float DefaultShopVerticalOffset = -0.27f;
+        [SerializeField] private float shopVerticalOffset = DefaultShopVerticalOffset;
+        internal float ConfiguredShopVerticalOffset => shopVerticalOffset;
         [SerializeField, Min(0.0001f)] private float shopCanvasScale = 0.00085f;
+        internal float FrontPanelScale => shopCanvasScale;
+
+        internal bool TryGetFrontPanelPose(out Pose pose)
+        {
+            var rig = CameraRig.Instance;
+            var head = rig != null ? rig.CenterEyeAnchor : null;
+            if (head == null || !head.gameObject.activeInHierarchy)
+                head = Camera.main?.transform;
+            return UpgradeShopUI.TryGetPanelPose(head, FrontUiDepth.Metres, shopVerticalOffset, out pose);
+        }
+
+        [Header("Combat upgrade effects")]
+        [SerializeField, Min(0f)] private float damageBonusPerLevel = 0.15f;
+        [SerializeField, Min(0f)] private float fireRateBonusPerLevel = 0.10f;
+        [SerializeField] private bool logCombatUpgrades;
 
         public bool UsesDefenseCrystal => gameObject.scene.name == "GameScene";
+        private ScoreManager.MatchWriter _scoreWriter;
+        public ScoreManager Score => _scoreWriter?.Score;
+        internal int ScoreWaveNumber => settingsManager.Wave + 1;
         internal bool IsGameEnded => _gameEnded;
         internal float CombatSeconds => combatSeconds;
         public bool DefenseCombatActive => _started && !_gameEnded &&
             (!UsesDefenseCrystal || (_defenseWavePhase == DefenseWavePhase.Combat && Time.timeAsDouble < _waveDeadline));
         public UpgradeShopUI UpgradeShop => _upgradeShop;
-        internal bool SimulatesShopUpgrades => simulateShopUpgrades;
+        internal bool SimulatesShopUpgrades { get; private set; }
         internal bool CanFireAutomaticTurret => gameObject.scene.name != "TutorialScene" &&
             (!UsesDefenseCrystal || DefenseCombatActive);
         private bool PreparationOpen => _defenseWavePhase == DefenseWavePhase.Preparing &&
             Time.timeAsDouble < _waveDeadline;
-        internal bool CanOpenUpgradeShop => UsesDefenseCrystal && _roomSetupReady && _tableCrystalInstance != null &&
-            isActiveAndEnabled && _started && !_gameEnded && PreparationOpen && HasControllerFocus;
+        internal bool CanOpenUpgradeShop => GetUpgradeShopGate(requireOpen: false) == UpgradePurchaseStatus.Ready;
         internal bool ShowDefenseEquipment => UsesDefenseCrystal && isActiveAndEnabled && _started &&
             !_gameEnded && (_upgradeShop == null || !_upgradeShop.IsOpen);
         private static bool HasControllerFocus => OVRManager.instance == null || OVRManager.hasInputFocus;
@@ -171,18 +227,23 @@ namespace Phantom
         private readonly Collider[] _defensePlacementOverlaps = new Collider[1];
         private TextMeshProUGUI _rightHandHudText;
         private Canvas _rightHandHud;
+        private readonly ScoreBalanceBinding _handPointsBinding = new();
+        private TextMeshProUGUI _handPointsText;
+        private TextMeshProUGUI _killRewardText;
+        private TextMeshProUGUI _waveRewardText;
+        private ScoreManager _rewardScore;
+        private int _displayedKillReward;
+        private double _killRewardUntil;
+        private double _waveRewardUntil;
         private UIStatisticsManager _defenseWarningUI;
         private UpgradeShopUI _upgradeShop;
         private global::PolterblastManager _playerWeapon;
         private int _shopInputFrame = -1;
-        internal const int MaxUpgradeLevel = 4;
-        private readonly int[,] _upgradeLevels = new int[2, 2];
+        public const int MaxUpgradeLevel = ShopUpgradeTransactions.MaxLevel;
+        private ShopUpgradeTransactions _formalUpgrades;
         private readonly int[,] _simulatedUpgradeLevels = new int[2, 2];
         private int _lastUpgradeFrame = -1;
-        // A future match economy can connect an atomic purchase that authorizes the next level.
-        // Formal upgrades are unavailable until a purchase handler is connected.
-        internal System.Func<UpgradeShopUI.UpgradeTarget, UpgradeShopUI.UpgradeStat, int, bool> AuthorizeUpgradePurchase
-            { get; set; }
+        public event System.Action<UpgradeShopUI.UpgradeTarget, UpgradeShopUI.UpgradeStat, int> FormalUpgradePurchased;
 
         [SerializeField, Min(5f)] private float roomSetupTimeoutSeconds = 45f;
         private SceneDataLoader _roomLoader;
@@ -313,6 +374,14 @@ namespace Phantom
 
             if (isFormalGame)
             {
+                _matchId = System.Guid.NewGuid();
+                SimulatesShopUpgrades = simulateShopUpgrades;
+                DefenseHealing = ConfiguredDefenseHealing;
+                _canRankMatch = !SimulatesShopUpgrades && !excludeMatchFromLeaderboard;
+                _scoreWriter = new ScoreManager.MatchWriter(groundKillReward, flyingKillReward, waveSurvivalRewards,
+                    logScoreChanges ? message => Debug.Log(message, this) : null);
+                _formalUpgrades = new ShopUpgradeTransactions(_scoreWriter, weaponDamagePrices, weaponFireRatePrices,
+                    turretDamagePrices, turretFireRatePrices);
                 ClearSceneGoo();
                 _defenseWarningUI = FindObjectsByType<UIStatisticsManager>()
                     .FirstOrDefault(ui => ui.gameObject.scene == gameObject.scene);
@@ -350,6 +419,9 @@ namespace Phantom
                 yield return PlaceDefenseCrystal(approachPoints);
                 Init();
                 InitializePhantomPool();
+                _scoreRuleset = ScoreLeaderboard.CreateRuleset(preparationSeconds, combatSeconds,
+                    settingsManager.gameplaySettings.MaxWaves, groundKillReward, flyingKillReward, waveSurvivalRewards,
+                    DefenseHealing.IsAvailable ? DefenseHealing.Cost : 0, DefenseHealing.Amount);
                 _started = true;
                 RefreshDefenseEquipment();
                 Debug.Log($"[GameEnd] fresh run: ended={_gameEnded}, wave=1, HP={_defenseHealth:F0}, " +
@@ -415,9 +487,8 @@ namespace Phantom
             var head = rig != null ? rig.CenterEyeAnchor : Camera.main?.transform;
             var prompt = CreateDefenseText("RoomInitializationFailed", head, new Vector2(1600f, 320f),
                 48f, 88f, out _roomSetupErrorCanvas);
-            _roomSetupErrorCanvas.transform.localPosition = new Vector3(0f, 0f, placementPromptDistance);
-            _roomSetupErrorCanvas.transform.localScale = Vector3.one *
-                (placementPromptScale * roomSetupErrorScaleMultiplier);
+            FrontUiDepth.PlaceHeadChild(_roomSetupErrorCanvas.transform, OriginalPlacementPromptDepth,
+                placementPromptScale * roomSetupErrorScaleMultiplier);
             prompt.text = $"{reason}\n按 A 重試，或按左扳機返回大廳";
 
             // A scene reload starts a new initialization with fresh MRUK, colliders and navigation.
@@ -512,6 +583,7 @@ namespace Phantom
 
                 _defenseWavePhase = DefenseWavePhase.Ending;
                 _waveTurretPlacementEnabled = false;
+                _scoreWriter.AwardCompletedWave(waveIndex + 1);
                 if (waveIndex + 1 < totalWaves) ClearDefenseWave();
             }
 
@@ -625,6 +697,7 @@ namespace Phantom
                 _activePhantos.Add(instance);
                 instance.SpawnForDefense(crystal, phantoHealthMultiplier,
                     _waveChangeManager != null ? _waveChangeManager.PhantoAppearancePrefab : null);
+                instance.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: true);
             }
             Debug.Log($"[DefenseWave] Wave {settingsManager.Wave + 1}: Phanto {_activePhantos.Count}/{_originCrystals.Count}.");
         }
@@ -742,8 +815,7 @@ namespace Phantom
             var head = CameraRig.Instance.CenterEyeAnchor;
             var prompt = CreateDefenseText("DefenseCrystalCanvas", head, new Vector2(1600f, 320f),
                 48f, 88f, out _defenseCanvas);
-            _defenseCanvas.transform.localPosition = new Vector3(0f, 0f, placementPromptDistance);
-            _defenseCanvas.transform.localScale = Vector3.one * placementPromptScale;
+            FrontUiDepth.PlaceHeadChild(_defenseCanvas.transform, OriginalPlacementPromptDepth, placementPromptScale);
             prompt.text = placementPrompt;
 
             GameObject previewRoot = null;
@@ -819,9 +891,8 @@ namespace Phantom
                     maximumHealth = Mathf.Max(1f, maximumHealth);
                     _defenseHealth = maximumHealth;
                     _frontHudText = prompt;
-                    _defenseCanvas.transform.localPosition =
-                        new Vector3(0f, frontHudVerticalOffset, frontHudDistance);
-                    _defenseCanvas.transform.localScale = Vector3.one * frontHudScale;
+                    FrontUiDepth.PlaceHeadChild(_defenseCanvas.transform, OriginalFrontHudDepth,
+                        frontHudScale, frontHudVerticalOffset);
                     ((RectTransform)_defenseCanvas.transform).sizeDelta = new Vector2(1000f, 190f);
                     _frontHudText.fontSizeMin = 36f;
                     _frontHudText.fontSizeMax = 66f;
@@ -829,15 +900,15 @@ namespace Phantom
                     canvas.overrideSorting = true;
                     canvas.sortingOrder = 1;
                     _rightHandHudText = CreateDefenseText("RightHandDefenseHud", hand, new Vector2(680f, 380f),
-                        34f, 58f, out var handCanvasObject);
+                        34f, 58f, out var handCanvasObject, applyForeground: false);
                     _rightHandHud = handCanvasObject.GetComponent<Canvas>();
                     _rightHandHud.overrideSorting = true;
                     _rightHandHud.sortingOrder = 2;
+                    CreateScoreHud();
                     PositionRightHandHud(head);
                     _upgradeShop = gameObject.AddComponent<UpgradeShopUI>();
-                    _upgradeShop.Initialize(this, defenseFont, shopDistance, shopVerticalOffset, shopCanvasScale);
+                    _upgradeShop.Initialize(this, defenseFont, FrontUiDepth.Metres, shopVerticalOffset, shopCanvasScale);
                     _upgradeShop.ShopOpenStateChanged += OnShopOpenStateChanged;
-                    _upgradeShop.UpgradeRequested += OnShopUpgradeRequested;
                     yield break;
                 }
                 yield return null;
@@ -1237,7 +1308,7 @@ namespace Phantom
         }
 
         private TextMeshProUGUI CreateDefenseText(string name, Transform parent, Vector2 size,
-            float minFontSize, float maxFontSize, out GameObject canvasObject)
+            float minFontSize, float maxFontSize, out GameObject canvasObject, bool applyForeground = true)
         {
             canvasObject = new GameObject(name,
                 typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -1285,14 +1356,124 @@ namespace Phantom
             countdownText.fontSizeMin = minFontSize;
             countdownText.fontSizeMax = maxFontSize;
 
-            MRForegroundUI.Apply(canvasObject);
+            if (applyForeground) MRForegroundUI.Apply(canvasObject);
             return countdownText;
+        }
+
+        private void CreateScoreHud()
+        {
+            var hand = _rightHandHud.transform;
+            var gold = new Color32(255, 211, 91, 255);
+            _handPointsText = CreateScoreLabel(hand, "AvailablePoints", handPointsPosition,
+                new Vector2(520f, 128f), 36f, Color.white);
+            _killRewardText = CreateScoreLabel(hand, "KillReward", killRewardPosition,
+                new Vector2(420f, 60f), 42f, new Color32(120, 255, 150, 255));
+            var frontHud = (RectTransform)_defenseCanvas.transform;
+            var waveRewardSize = new Vector2(780f, 64f);
+            var waveRewardPosition = Vector2.down * (frontHud.rect.height * 0.5f + waveRewardGap +
+                                                     waveRewardSize.y * 0.5f);
+            _waveRewardText = CreateScoreLabel(frontHud, "WaveReward", waveRewardPosition, waveRewardSize, 44f, gold);
+            _killRewardText.transform.parent.gameObject.SetActive(false);
+            _waveRewardText.transform.parent.gameObject.SetActive(false);
+            MRForegroundUI.Apply(hand.gameObject);
+            MRForegroundUI.Apply(_waveRewardText.transform.parent.gameObject);
+            BindScoreRewards(Score);
+            _handPointsBinding.Bind(Score, ShowHandPoints);
+        }
+
+        private TextMeshProUGUI CreateScoreLabel(Transform parent, string name, Vector2 position,
+            Vector2 size, float fontSize, Color color)
+        {
+            var panel = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var rect = (RectTransform)panel.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            var image = panel.GetComponent<Image>();
+            image.color = new Color(0f, 0f, 0f, RightHandUiPanelOpacity);
+            image.raycastTarget = false;
+
+            var label = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI))
+                .GetComponent<TextMeshProUGUI>();
+            label.rectTransform.SetParent(rect, false);
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = Vector2.zero;
+            label.rectTransform.offsetMax = Vector2.zero;
+            label.font = _rightHandHudText.font;
+            label.fontSize = fontSize;
+            label.color = color;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        private void ShowHandPoints(int available) =>
+            _handPointsText.text = $"可用點數\n<color=#FFD35B><size=52>{available}</size></color>";
+
+        private void BindScoreRewards(ScoreManager score)
+        {
+            if (_rewardScore == score) return;
+            if (_rewardScore != null) _rewardScore.OnRewardGranted -= ShowScoreReward;
+            _rewardScore = score;
+            if (_rewardScore != null) _rewardScore.OnRewardGranted += ShowScoreReward;
+        }
+
+        private void ShowScoreReward(ScoreManager.RewardKind kind, int points, int wave)
+        {
+            if (!ShowDefenseEquipment || !HasControllerFocus) return;
+            var now = Time.unscaledTimeAsDouble;
+            if (kind == ScoreManager.RewardKind.WaveSurvival)
+            {
+                _waveRewardText.text = $"第{wave}波生存獎勵 +{points} 點";
+                _waveRewardUntil = now + waveRewardSeconds;
+                _waveRewardText.transform.parent.gameObject.SetActive(true);
+            }
+            else
+            {
+                _displayedKillReward = (now < _killRewardUntil ? _displayedKillReward : 0) + points;
+                _killRewardText.text = $"+{_displayedKillReward} 點";
+                _killRewardUntil = now + killRewardSeconds;
+                var panel = _killRewardText.transform.parent.gameObject;
+                if (!panel.activeSelf) panel.SetActive(true);
+            }
+        }
+
+        private void ExpireScoreRewards(double now)
+        {
+            if (_killRewardUntil > 0 && now >= _killRewardUntil)
+            {
+                _killRewardUntil = 0;
+                _displayedKillReward = 0;
+                if (_killRewardText != null) _killRewardText.transform.parent.gameObject.SetActive(false);
+            }
+            if (_waveRewardUntil > 0 && now >= _waveRewardUntil)
+            {
+                _waveRewardUntil = 0;
+                if (_waveRewardText != null) _waveRewardText.transform.parent.gameObject.SetActive(false);
+            }
         }
 
         private void LateUpdate()
         {
+            if (_roomSetupErrorCanvas != null && _roomSetupErrorCanvas.activeSelf)
+                FrontUiDepth.PlaceHeadChild(_roomSetupErrorCanvas.transform, OriginalPlacementPromptDepth,
+                    placementPromptScale * roomSetupErrorScaleMultiplier);
+            if (_defenseCanvas != null && _defenseCanvas.activeSelf)
+            {
+                if (_frontHudText != null)
+                    FrontUiDepth.PlaceHeadChild(_defenseCanvas.transform, OriginalFrontHudDepth,
+                        frontHudScale, frontHudVerticalOffset);
+                else
+                    FrontUiDepth.PlaceHeadChild(_defenseCanvas.transform, OriginalPlacementPromptDepth,
+                        placementPromptScale);
+            }
+
             if (_rightHandHud == null && _defenseWarningUI == null) return;
             RefreshRightHandHudVisibility();
+            if (_killRewardUntil > 0 || _waveRewardUntil > 0) ExpireScoreRewards(Time.unscaledTimeAsDouble);
             if (_rightHandHud != null && _rightHandHud.isActiveAndEnabled && CameraRig.Instance != null)
                 PositionRightHandHud(CameraRig.Instance.CenterEyeAnchor);
         }
@@ -1315,45 +1496,118 @@ namespace Phantom
         {
             var visible = ShowDefenseEquipment && HasControllerFocus;
             if (_rightHandHud != null && _rightHandHud.gameObject.activeSelf != visible)
+            {
                 _rightHandHud.gameObject.SetActive(visible);
+                if (visible) _handPointsBinding.Bind(Score, ShowHandPoints);
+                else _handPointsBinding.Unbind();
+            }
+            if (!visible && (_killRewardUntil > 0 || _waveRewardUntil > 0))
+                ExpireScoreRewards(double.PositiveInfinity);
             if (_defenseWarningUI != null)
                 _defenseWarningUI.SetDefenseHealthWarning(visible ? _defenseHealth : 0f, maximumHealth);
         }
 
-        internal int GetUpgradeLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
-            _upgradeLevels[(int)target, (int)stat];
+        public int GetUpgradeLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
+            _formalUpgrades?.GetLevel(target, stat) ?? 0;
+
+        internal bool LogCombatUpgrades => logCombatUpgrades;
+
+        internal float GetCombatUpgradeBonus(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat)
+        {
+            if (!UsesDefenseCrystal || SimulatesShopUpgrades || !ShopUpgradeTransactions.IsValid(target, stat))
+                return 0f;
+
+            var perLevel = stat == UpgradeShopUI.UpgradeStat.Damage ? damageBonusPerLevel : fireRateBonusPerLevel;
+            return CombatUpgradeMath.Bonus(GetUpgradeLevel(target, stat), perLevel);
+        }
+
+        public bool IsUpgradeMaxLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
+            GetUpgradeLevel(target, stat) >= MaxUpgradeLevel;
+
+        public bool TryGetNextUpgradePrice(UpgradeShopUI.UpgradeTarget target,
+            UpgradeShopUI.UpgradeStat stat, out int price)
+        {
+            price = 0;
+            return _formalUpgrades != null && _formalUpgrades.TryGetNextPrice(target, stat, out price);
+        }
+
+        public UpgradePurchaseStatus GetFormalUpgradeStatus(UpgradeShopUI.UpgradeTarget target,
+            UpgradeShopUI.UpgradeStat stat)
+        {
+            var gate = GetUpgradeShopGate();
+            if (gate != UpgradePurchaseStatus.Ready) return gate;
+            if (SimulatesShopUpgrades) return UpgradePurchaseStatus.MatchUnavailable;
+            return _formalUpgrades?.GetStatus(target, stat, out _) ?? UpgradePurchaseStatus.ScoreUnavailable;
+        }
+
+        private UpgradePurchaseStatus GetUpgradeShopGate(bool requireOpen = true)
+        {
+            if (!UsesDefenseCrystal || !isActiveAndEnabled || _gameEnded)
+                return UpgradePurchaseStatus.MatchUnavailable;
+            if (!_roomSetupReady || _tableCrystalInstance == null) return UpgradePurchaseStatus.PlacementRequired;
+            if (!_started) return UpgradePurchaseStatus.MatchUnavailable;
+            if (_defenseWavePhase != DefenseWavePhase.Preparing) return UpgradePurchaseStatus.NotPreparing;
+            if (!PreparationOpen) return UpgradePurchaseStatus.PreparationEnded;
+            if (!HasControllerFocus || (requireOpen &&
+                (_upgradeShop == null || !_upgradeShop.isActiveAndEnabled || !_upgradeShop.IsOpen)))
+                return UpgradePurchaseStatus.ShopClosed;
+            return UpgradePurchaseStatus.Ready;
+        }
 
         internal int GetShopUpgradeLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
             SimulatesShopUpgrades ? _simulatedUpgradeLevels[(int)target, (int)stat] : GetUpgradeLevel(target, stat);
 
         internal bool CanRequestShopUpgrade(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
-            CanOpenUpgradeShop && _upgradeShop != null && _upgradeShop.IsOpen &&
-            (SimulatesShopUpgrades || AuthorizeUpgradePurchase != null) &&
-            (uint)target < (uint)_upgradeLevels.GetLength(0) && (uint)stat < (uint)_upgradeLevels.GetLength(1) &&
-            GetShopUpgradeLevel(target, stat) < MaxUpgradeLevel;
+            SimulatesShopUpgrades
+                ? GetUpgradeShopGate() == UpgradePurchaseStatus.Ready &&
+                  ShopUpgradeTransactions.IsValid(target, stat) && GetShopUpgradeLevel(target, stat) < MaxUpgradeLevel
+                : GetFormalUpgradeStatus(target, stat) == UpgradePurchaseStatus.Ready;
 
-        private void OnShopUpgradeRequested(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat)
+        internal UpgradePurchaseStatus RequestShopUpgrade(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat)
         {
-            if (!CanRequestShopUpgrade(target, stat) || _lastUpgradeFrame == Time.frameCount) return;
+            if (!SimulatesShopUpgrades) return AuthorizeUpgradePurchase(target, stat);
+            var gate = GetUpgradeShopGate();
+            if (gate != UpgradePurchaseStatus.Ready) return gate;
+            if (!ShopUpgradeTransactions.IsValid(target, stat)) return UpgradePurchaseStatus.InvalidItem;
+            if (GetShopUpgradeLevel(target, stat) >= MaxUpgradeLevel) return UpgradePurchaseStatus.MaxLevel;
+            if (_lastUpgradeFrame == Time.frameCount) return UpgradePurchaseStatus.DuplicateRequest;
             _lastUpgradeFrame = Time.frameCount;
-
-            if (SimulatesShopUpgrades)
-            {
-                _simulatedUpgradeLevels[(int)target, (int)stat]++;
-                return;
-            }
-
-            var nextLevel = GetUpgradeLevel(target, stat) + 1;
-            if (AuthorizeUpgradePurchase(target, stat, nextLevel))
-                _upgradeLevels[(int)target, (int)stat] = nextLevel;
+            _simulatedUpgradeLevels[(int)target, (int)stat]++;
+            return UpgradePurchaseStatus.Success;
         }
 
-        private void ResetUpgrades()
+        private UpgradePurchaseStatus AuthorizeUpgradePurchase(UpgradeShopUI.UpgradeTarget target,
+            UpgradeShopUI.UpgradeStat stat)
         {
-            AuthorizeUpgradePurchase = null;
-            System.Array.Clear(_upgradeLevels, 0, _upgradeLevels.Length);
-            System.Array.Clear(_simulatedUpgradeLevels, 0, _simulatedUpgradeLevels.Length);
-            _lastUpgradeFrame = -1;
+            var status = GetFormalUpgradeStatus(target, stat);
+            if (status != UpgradePurchaseStatus.Ready) return status;
+            return _formalUpgrades.TryPurchase(target, stat, Time.frameCount, FormalUpgradePurchased, ReportUpgradeError);
+        }
+
+        private void ReportUpgradeError(System.Exception error) => Debug.LogException(error, this);
+
+        internal UpgradePurchaseStatus GetDefenseHealStatus()
+        {
+            var gate = GetUpgradeShopGate();
+            if (gate != UpgradePurchaseStatus.Ready) return gate;
+            if (SimulatesShopUpgrades) return UpgradePurchaseStatus.HealingUnavailable;
+            return _formalUpgrades?.GetHealStatus(DefenseHealing, _defenseHealth, maximumHealth, out _) ??
+                   UpgradePurchaseStatus.ScoreUnavailable;
+        }
+
+        internal UpgradePurchaseStatus AuthorizeDefenseHealPurchase(out float actualHeal)
+        {
+            actualHeal = 0f;
+            var status = GetDefenseHealStatus();
+            if (status != UpgradePurchaseStatus.Ready) return status;
+            status = _formalUpgrades.TryHeal(DefenseHealing, ref _defenseHealth, maximumHealth, Time.frameCount,
+                out actualHeal, ReportUpgradeError);
+            if (status == UpgradePurchaseStatus.Success)
+            {
+                UpdateRightHandHud();
+                RefreshRightHandHudVisibility();
+            }
+            return status;
         }
 
         private void PositionRightHandHud(Transform head)
@@ -1391,6 +1645,16 @@ namespace Phantom
                 EndDefenseGame(false, fromPhanto ? "Phanto hit depleted defense HP" : "Phantom hit depleted defense HP");
         }
 
+        internal ScoreManager.KillSource? GetEligibleKillSource(GameObject damageSource)
+        {
+            if (!AcceptsDefenseDamage || damageSource == null ||
+                damageSource.scene != gameObject.scene ||
+                !PolterblastTrigger.TryGetPolterblaster(damageSource, out var weapon) || weapon == null)
+                return null;
+
+            return weapon.IsTurretWeapon ? ScoreManager.KillSource.Turret : ScoreManager.KillSource.Player;
+        }
+
         private void UpdateDefenseHud(bool force = false)
         {
             var seconds = Mathf.Max(0, Mathf.CeilToInt((float)(_waveDeadline - Time.timeAsDouble)));
@@ -1412,8 +1676,10 @@ namespace Phantom
 
             _gameEnded = true;
             _started = false;
+            _scoreWriter?.FinalizeScore();
+            CaptureMatchResult(won);
             if (_upgradeShop != null) _upgradeShop.SetOpen(false);
-            ResetUpgrades();
+            System.Array.Clear(_simulatedUpgradeLevels, 0, _simulatedUpgradeLevels.Length);
             RefreshDefenseEquipment();
             LogWaveState(won ? "victory" : "defeat", source, _originCrystals.Count);
             _defenseWavePhase = DefenseWavePhase.Ending;
@@ -1424,7 +1690,62 @@ namespace Phantom
             Debug.Log($"[GameEnd] wave={settingsManager.Wave + 1}, ended={_gameEnded}, won={won}, " +
                       $"waveTimerStopped={_defenseWaveRoutine == null}, spawnStopped={_phantomSpawnerCoroutine == null}, " +
                       $"nextWaveBlocked={!_started}, placement={_waveTurretPlacementEnabled}, source={source}.", this);
+            SaveMatchResult();
             _gameplayManager.PublishOutcome(won);
+        }
+
+        private void CaptureMatchResult(bool won)
+        {
+            if (Result != null || Score == null || !Score.IsScoreFinalized || _matchId == System.Guid.Empty ||
+                _tableCrystalInstance == null || string.IsNullOrEmpty(_scoreRuleset))
+                return;
+
+            Result = new MatchResult(_matchId, won, Score, settingsManager.gameplaySettings.MaxWaves,
+                _defenseHealth, maximumHealth,
+                GetUpgradeLevel(UpgradeShopUI.UpgradeTarget.Weapon, UpgradeShopUI.UpgradeStat.Damage),
+                GetUpgradeLevel(UpgradeShopUI.UpgradeTarget.Weapon, UpgradeShopUI.UpgradeStat.FireRate),
+                GetUpgradeLevel(UpgradeShopUI.UpgradeTarget.Turret, UpgradeShopUI.UpgradeStat.Damage),
+                GetUpgradeLevel(UpgradeShopUI.UpgradeTarget.Turret, UpgradeShopUI.UpgradeStat.FireRate),
+                System.DateTimeOffset.UtcNow, _scoreRuleset);
+            if (!Result.HasConsistentScore)
+                Debug.LogError($"[MatchResult] Inconsistent score for {_matchId}: total={Result.TotalScore}, " +
+                               $"available={Result.AvailablePoints}, spent={Result.TotalSpentPoints}, " +
+                               $"kill={Result.KillRewardPoints}, wave={Result.WaveRewardPoints}.", this);
+        }
+
+        private void SaveMatchResult()
+        {
+            if (Result == null || ResultStanding != null) return;
+            var board = new ScoreLeaderboard(key => PlayerPrefs.GetString(key, string.Empty),
+                SaveLeaderboardPreference, message => Debug.LogWarning(message, this));
+            ResultStanding = board.Record(Result, _canRankMatch);
+            if (logMatchResults)
+            {
+                Debug.Log($"[MatchResult] {Result.MatchId} Victory={Result.IsVictory} " +
+                          $"Waves={Result.CompletedWaves}/{Result.TotalWaves} Ground={Result.GroundEnemyKills} " +
+                          $"Flying={Result.FlyingEnemyKills} KillReward={Result.KillRewardPoints} " +
+                          $"WaveReward={Result.WaveRewardPoints} Total={Result.TotalScore} " +
+                          $"Available={Result.AvailablePoints} Spent={Result.TotalSpentPoints} " +
+                          $"DefenseHP={Result.RemainingDefenseHP}/{Result.MaxDefenseHP}", this);
+                Debug.Log($"[Leaderboard] Status={ResultStanding.Status} Rank={ResultStanding.Rank}", this);
+            }
+        }
+
+        private static void SaveLeaderboardPreference(string key, string value)
+        {
+            var hadPrevious = PlayerPrefs.HasKey(key);
+            var previous = PlayerPrefs.GetString(key, string.Empty);
+            PlayerPrefs.SetString(key, value);
+            try
+            {
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                if (hadPrevious) PlayerPrefs.SetString(key, previous);
+                else PlayerPrefs.DeleteKey(key);
+                throw;
+            }
         }
 
         protected virtual void OnEnable()
@@ -1444,9 +1765,14 @@ namespace Phantom
         {
             if (UsesDefenseCrystal)
             {
+                _handPointsBinding.Unbind();
+                BindScoreRewards(null);
+                _scoreWriter?.Close();
                 AbandonRoomSetup();
                 if (_upgradeShop != null) _upgradeShop.SetOpen(false);
-                ResetUpgrades();
+                FormalUpgradePurchased = null;
+                System.Array.Clear(_simulatedUpgradeLevels, 0, _simulatedUpgradeLevels.Length);
+                _lastUpgradeFrame = -1;
                 RefreshDefenseEquipment();
             }
             StopDefenseWaveRoutine();
@@ -1487,7 +1813,6 @@ namespace Phantom
             {
                 _upgradeShop.SetOpen(false);
                 _upgradeShop.ShopOpenStateChanged -= OnShopOpenStateChanged;
-                _upgradeShop.UpgradeRequested -= OnShopUpgradeRequested;
                 Destroy(_upgradeShop);
             }
             if (_roomSetupErrorCanvas != null) Destroy(_roomSetupErrorCanvas);
@@ -2072,6 +2397,8 @@ namespace Phantom
 
             phantom.Respawn(crystal.Position);
             phantom.SetOriginCrystal(crystal);
+            if (UsesDefenseCrystal)
+                phantom.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: false);
 
             _activePhantoms.Add(phantom);
 

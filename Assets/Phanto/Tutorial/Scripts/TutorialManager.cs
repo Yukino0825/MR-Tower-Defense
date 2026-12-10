@@ -32,11 +32,12 @@ public class TutorialManager : MonoBehaviour
     [SerializeField] private HapticCollection uiHaptics;
 
     [Header("Welcome card layout")]
-    [SerializeField, Min(0.1f)] private float welcomeCardDistance = MRForegroundUI.RoomCardDistance;
+    private const float OriginalWelcomeCardDepth = 1.2f;
     [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.8f;
 
     private TutorialContinueButton _menuButton;
     private Transform _menuCanvas;
+    private Vector3 _menuBaseScale;
     private SceneDataLoader _sceneDataLoader;
     private bool _menuScheduled;
     private bool _inputReady;
@@ -70,7 +71,7 @@ public class TutorialManager : MonoBehaviour
         if (canvas.TryGetComponent<SoftParent>(out var handFollow))
             handFollow.enabled = false;
 
-        _menuCanvas.localScale *= welcomeCardScaleMultiplier;
+        _menuBaseScale = _menuCanvas.localScale * welcomeCardScaleMultiplier;
         MRForegroundUI.Apply(_menuButton.gameObject);
 
         _sceneDataLoader = FindAnyObjectByType<SceneDataLoader>();
@@ -116,9 +117,10 @@ public class TutorialManager : MonoBehaviour
         if (!_menuButton.isActiveAndEnabled) return;
 
         var head = CameraRig.Instance != null ? CameraRig.Instance.CenterEyeAnchor : Camera.main?.transform;
-        if (head != null)
-            MRForegroundUI.PositionCard(_menuCanvas, head, upright: true,
-                distance: welcomeCardDistance, verticalOffset: 0f);
+        if (head == null) return;
+        var distance = FrontUiDepth.UprightCardDistance(head.forward.y);
+        _menuCanvas.localScale = _menuBaseScale * (distance / OriginalWelcomeCardDepth);
+        MRForegroundUI.PositionCard(_menuCanvas, head, upright: true, distance: distance, verticalOffset: 0f);
     }
 
     private void Update()

@@ -1,6 +1,7 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 using Meta.XR.Samples;
+using Phantom;
 using System;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -92,6 +93,10 @@ namespace Phanto
         }
 
         private float _health = 100f;
+        private PhantomManager _scoreMatch;
+        private ScoreManager.MatchWriter _scoreWriter;
+        private ScoreManager.EnemyLife _scoreLife;
+        private bool _scoresAsFlying;
         internal event Action HealthChanged;
 
         public float Health
@@ -115,6 +120,22 @@ namespace Phanto
             Init();
         }
 
+        private void OnDisable()
+        {
+            _scoreMatch = null;
+            _scoreWriter = null;
+        }
+
+        internal void BeginScoredSpawn(PhantomManager match, ScoreManager.MatchWriter scoreWriter, bool flying)
+        {
+            _scoreMatch = match;
+            _scoreWriter = scoreWriter;
+            _scoresAsFlying = flying;
+            RestartScoreLife();
+        }
+
+        internal void RestartScoreLife() => _scoreLife = default;
+
         public void Heal(float healing, IDamageable.DamageCallback callback = null)
         {
             Health += healing;
@@ -125,7 +146,17 @@ namespace Phanto
         {
             if (invulnerable) return;
 
+            var previousHealth = Health;
             Health -= damage;
+
+            if (_scoreMatch != null && isActiveAndEnabled && damage > 0f &&
+                previousHealth > 0f && Health <= 0f)
+            {
+                if (!_scoreLife.TryEnd(previousHealth, Health))
+                    _scoreWriter.LogDuplicateDeath(_scoreMatch.ScoreWaveNumber);
+                else if (_scoreMatch.GetEligibleKillSource(damageSource) is { } source)
+                    _scoreWriter.AwardKill(_scoresAsFlying, source, _scoreMatch.ScoreWaveNumber);
+            }
 
             if (callback != null)
             {

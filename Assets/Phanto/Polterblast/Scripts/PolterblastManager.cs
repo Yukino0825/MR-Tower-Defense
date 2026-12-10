@@ -51,6 +51,7 @@ public class PolterblastManager : MonoBehaviour
     {
         _defenseMatch = match;
         _playerTrigger = Polterblast.GetComponentInChildren<PolterblastTrigger>(true);
+        if (_playerTrigger != null) _playerTrigger.BindCombatUpgrades(match);
     }
 
     internal void OnShopStateChanged()

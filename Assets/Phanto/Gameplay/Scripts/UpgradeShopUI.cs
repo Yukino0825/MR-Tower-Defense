@@ -29,7 +29,12 @@ namespace Phantom
 
         private const float CanvasWidth = 1200f;
         private const float CanvasHeight = 560f;
+        private const float HealingSectionHeight = 184f;
+        private static readonly Color DefaultTextColor = new Color(0.06f, 0.06f, 0.06f, 1f);
+        private static readonly Color HealingGreen = new Color32(86, 230, 148, 255);
         private static readonly Color FilledUpgradeLevelColor = new Color(0.08f, 0.58f, 1f, 1f);
+        private static readonly Color PriceColor = new Color32(113, 76, 0, 255);
+        private static readonly Color UnavailablePriceColor = new Color32(111, 33, 33, 255);
 
         private const float MinimumRayLength = 3f;
         private const OVRInput.Controller RightController = OVRInput.Controller.RTouch;
@@ -50,15 +55,21 @@ namespace Phantom
         private PhantomManager _match;
         private TMP_FontAsset _font;
         private TextMeshProUGUI _upgradeAvailability;
+        private double _feedbackUntil;
         private float _distance;
         private float _verticalOffset;
         private float _canvasScale;
-        private readonly (UpgradeTarget Target, UpgradeStat Stat, Image[] Levels, Button Plus)[,] _rows =
-            new (UpgradeTarget, UpgradeStat, Image[], Button)[2, 2];
+        private readonly (UpgradeTarget Target, UpgradeStat Stat, Image[] Levels, Button Plus, TextMeshProUGUI Price,
+            TextMeshProUGUI Bonus)[,] _rows = new (UpgradeTarget, UpgradeStat, Image[], Button, TextMeshProUGUI, TextMeshProUGUI)[2, 2];
 
         public bool IsOpen => _shopCanvas != null && _shopCanvas.gameObject.activeSelf;
+        private readonly ScoreBalanceBinding _pointsBinding = new();
+        private TextMeshProUGUI _availablePoints;
+        private TextMeshProUGUI _healingHealthText;
+        private Image _healingBar;
+        private Button _healingButton;
+        private TextMeshProUGUI _healingButtonText;
 
-        public event Action<UpgradeTarget, UpgradeStat> UpgradeRequested;
         public event Action<bool> ShopOpenStateChanged;
 
         public void Initialize(PhantomManager match, TMP_FontAsset font,
@@ -96,6 +107,7 @@ namespace Phantom
                 SetOpen(!IsOpen);
 
             if (!IsOpen) return;
+            if (_feedbackUntil > 0 && Time.unscaledTimeAsDouble >= _feedbackUntil) ResetFeedback();
             if (_inputModule == null || !_inputModule.isActiveAndEnabled)
             {
                 SetOpen(false);
@@ -115,10 +127,13 @@ namespace Phantom
                 _waitForTriggerRelease = true;
                 _openedFrame = Time.frameCount;
                 _shopCanvas.gameObject.SetActive(true);
-                RefreshLevels();
+                ResetFeedback();
+                _pointsBinding.Bind(_match.Score, ShowAvailablePoints);
             }
             else
             {
+                _feedbackUntil = 0;
+                _pointsBinding.Unbind();
                 ClearPointer();
                 _pointerRay.enabled = false;
                 _shopCanvas.gameObject.SetActive(false);
@@ -130,6 +145,7 @@ namespace Phantom
 
         private void OnDestroy()
         {
+            _pointsBinding.Unbind();
             if (_pointerId != null) UniqueIdentifier.Release(_pointerId);
             if (_shopCanvas != null) Destroy(_shopCanvas.gameObject);
         }
@@ -156,14 +172,24 @@ namespace Phantom
                 return false;
             }
 
+            if (!TryGetPanelPose(head, _distance, _verticalOffset, out var pose))
+                return false;
+
+            if (_shopCanvas == null) _shopCanvas = CreateShopCanvas();
+            _shopRect.SetPositionAndRotation(pose.position, pose.rotation);
+            return true;
+        }
+
+        internal static bool TryGetPanelPose(Transform head, float distance, float verticalOffset, out Pose pose)
+        {
+            pose = default;
+            if (head == null || !head.gameObject.activeInHierarchy) return false;
             var heading = Vector3.ProjectOnPlane(head.forward, Vector3.up);
             if (heading.sqrMagnitude < 0.0001f)
                 heading = Vector3.Cross(Vector3.ProjectOnPlane(head.right, Vector3.up), Vector3.up);
             if (heading.sqrMagnitude < 0.0001f) return false;
             heading.Normalize();
-
-            if (_shopCanvas == null) _shopCanvas = CreateShopCanvas();
-            _shopRect.SetPositionAndRotation(head.position + heading * _distance + Vector3.up * _verticalOffset,
+            pose = new Pose(head.position + heading * distance + Vector3.up * verticalOffset,
                 Quaternion.LookRotation(heading, Vector3.up));
             return true;
         }
@@ -256,7 +282,11 @@ namespace Phantom
             canvas.sortingOrder = 3;
 
             _shopRect = (RectTransform)canvasObject.transform;
-            _shopRect.sizeDelta = new Vector2(CanvasWidth, CanvasHeight);
+            var extraHeight = _match.DefenseHealing.IsAvailable ? HealingSectionHeight : 0f;
+            var totalHeight = CanvasHeight + extraHeight;
+            _shopRect.sizeDelta = new Vector2(CanvasWidth, totalHeight);
+            // Extend the panel downwards while preserving the original header and controller targets.
+            _shopRect.pivot = new Vector2(0.5f, 0.5f + extraHeight * 0.5f / totalHeight);
             _shopRect.localScale = Vector3.one * _canvasScale;
             canvasObject.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 10f;
 
@@ -271,18 +301,23 @@ namespace Phantom
             panelObject.GetComponent<Image>().color =
                 new Color(0.75f, 0.75f, 0.75f, PhantomManager.RightHandUiPanelOpacity);
 
+            var upgrades = CreateRect(panelRect, "Upgrades", new Vector2(CanvasWidth, CanvasHeight),
+                Vector2.up * (extraHeight * 0.5f));
             _font = _font != null ? _font : FindAnyObjectByType<TMP_Text>()?.font;
-            CreateText(panelObject.transform, "Title", "升級商店", new Vector2(0f, 218f),
+            CreateText(upgrades, "Title", "升級商店", new Vector2(0f, 218f),
                 new Vector2(560f, 72f), 54f);
-            CreateColumn(panelObject.transform, UpgradeTarget.Weapon, "武器提升", -300f);
-            CreateColumn(panelObject.transform, UpgradeTarget.Turret, "砲台提升", 300f);
+            _availablePoints = CreateText(upgrades, "AvailablePoints", string.Empty,
+                new Vector2(0f, 169f), new Vector2(560f, 24f), 27f);
+            _availablePoints.color = new Color32(113, 76, 0, 255);
+            CreateColumn(upgrades, UpgradeTarget.Weapon, "武器提升", -300f);
+            CreateColumn(upgrades, UpgradeTarget.Turret, "砲台提升", 300f);
 
-            _upgradeAvailability = CreateText(panelObject.transform, "UpgradeAvailability", string.Empty,
+            _upgradeAvailability = CreateText(upgrades, "UpgradeAvailability", string.Empty,
                 new Vector2(0f, -241f), new Vector2(1120f, 44f), 30f);
 
             if (Debug.isDebugBuild)
             {
-                var test = CreateButton(panelObject.transform, "PointerTest", new Vector2(431f, 218f),
+                var test = CreateButton(upgrades, "PointerTest", new Vector2(431f, 218f),
                     new Vector2(240f, 54f));
                 CreateText(test.transform, "Label", "指向測試", Vector2.zero, new Vector2(240f, 54f), 32f);
                 test.onClick.AddListener(() =>
@@ -292,6 +327,7 @@ namespace Phantom
                 });
             }
 
+            if (extraHeight > 0f) CreateHealingSection(panelRect);
             MRForegroundUI.Apply(canvasObject);
             _pointableCanvas = canvasObject.AddComponent<PointableCanvas>();
             _pointableCanvas.InjectAllPointableCanvas(canvas);
@@ -309,6 +345,75 @@ namespace Phantom
             _pointerRay.receiveShadows = false;
             _pointerRay.enabled = false;
             return canvas;
+        }
+
+        private void CreateHealingSection(RectTransform parent)
+        {
+            var section = CreateRect(parent, "DefenseHealing", new Vector2(1120f, 168f), Vector2.down * (CanvasHeight * 0.5f));
+            var background = section.gameObject.AddComponent<Image>();
+            background.color = new Color(0.15f, 0.15f, 0.15f, 0.85f);
+            background.raycastTarget = false;
+            CreateText(section, "Heading", "據點生命值回復", new Vector2(0f, 57f), new Vector2(600f, 40f), 36f)
+                .color = Color.white;
+            _healingHealthText = CreateText(section, "Health", string.Empty, new Vector2(-293f, 9f),
+                new Vector2(470f, 40f), 31f);
+            var track = CreateRect(section, "HealthBar", new Vector2(470f, 24f), new Vector2(-293f, -40f));
+            var trackImage = track.gameObject.AddComponent<Image>();
+            trackImage.color = new Color(0.37f, 0.37f, 0.37f, 1f);
+            trackImage.raycastTarget = false;
+            var fill = CreateRect(track, "Fill", Vector2.zero, Vector2.zero);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            _healingBar = fill.gameObject.AddComponent<Image>();
+            _healingBar.raycastTarget = false;
+
+            var settings = _match.DefenseHealing;
+            CreateText(section, "Amount", $"回復 +{settings.Amount:0.##} HP", new Vector2(110f, 9f),
+                new Vector2(310f, 36f), 31f).color = HealingGreen;
+            CreateText(section, "Price", $"消費 {settings.Cost} 點", new Vector2(110f, -40f),
+                new Vector2(310f, 36f), 31f).color = new Color32(255, 211, 91, 255);
+            var buttonSize = new Vector2(240f, 65f);
+            _healingButton = CreateButton(section, "Heal", new Vector2(385f, -13f), buttonSize);
+            _healingButton.interactable = false;
+            _healingButtonText = CreateText(_healingButton.transform, "Label", string.Empty, Vector2.zero, buttonSize, 32f);
+            _healingButton.onClick.AddListener(RequestDefenseHeal);
+        }
+
+        private void RefreshHealing()
+        {
+            if (_healingButton == null) return;
+            var health = _match.DefenseHealth;
+            var maximum = _match.DefenseMaximumHealth;
+            var ratio = maximum > 0f && float.IsFinite(health) ? Mathf.Clamp01(health / maximum) : 0f;
+            Color color = ratio > 0.5f ? HealingGreen : ratio > 0.3f
+                ? (Color)new Color32(254, 255, 104, 255) : new Color32(255, 92, 92, 255);
+            _healingHealthText.text = $"目前生命值　{health:0.##} / {maximum:0.##} HP";
+            _healingHealthText.color = color;
+            _healingBar.color = color;
+            _healingBar.rectTransform.anchorMax = new Vector2(ratio, 1f);
+
+            var status = _match.GetDefenseHealStatus();
+            _healingButton.interactable = status == UpgradePurchaseStatus.Ready;
+            _healingButtonText.text = status switch
+            {
+                UpgradePurchaseStatus.Ready => "回復生命值",
+                UpgradePurchaseStatus.InsufficientPoints => "點數不足",
+                UpgradePurchaseStatus.DefenseAtFullHealth => "生命值已滿",
+                _ => "暫時無法回復"
+            };
+        }
+
+        private void RequestDefenseHeal()
+        {
+            if (_match == null || !IsOpen) return;
+            var status = _match.AuthorizeDefenseHealPurchase(out var actualHeal);
+            if (!IsOpen || status == UpgradePurchaseStatus.DuplicateRequest) return;
+            RefreshHealing();
+            _upgradeAvailability.color = status == UpgradePurchaseStatus.Success
+                ? (Color)new Color32(15, 94, 52, 255) : DefaultTextColor;
+            _upgradeAvailability.text = status == UpgradePurchaseStatus.Success
+                ? $"據點生命值 +{actualHeal:0.##} HP" : _healingButtonText.text;
+            _feedbackUntil = Time.unscaledTimeAsDouble + 1.5;
         }
 
         private void CreateColumn(Transform parent, UpgradeTarget target, string heading, float centerX)
@@ -346,28 +451,79 @@ namespace Phantom
             var plus = CreateButton(parent, $"{target}{stat}Plus",
                 new Vector2(centerX + 225f, y), new Vector2(64f, 64f));
             CreateText(plus.transform, "PlusLabel", "+", Vector2.zero, new Vector2(64f, 64f), 54f);
-            _rows[(int)target, (int)stat] = (target, stat, levelImages, plus);
+            var price = CreateText(parent, $"{target}{stat}Price", string.Empty,
+                new Vector2(centerX, y - 51f), new Vector2(480f, 30f), 26f);
+            var bonus = CreateText(parent, $"{target}{stat}Bonus", string.Empty,
+                new Vector2(centerX - 30f, y + 48f), new Vector2(320f, 28f), 24f);
+            bonus.color = PriceColor;
+            _rows[(int)target, (int)stat] = (target, stat, levelImages, plus, price, bonus);
             plus.interactable = false;
             plus.onClick.AddListener(() =>
             {
-                if (_match == null || !_match.CanRequestShopUpgrade(target, stat)) return;
-                UpgradeRequested?.Invoke(target, stat);
-                RefreshLevels();
+                if (_match == null || !IsOpen) return;
+                var result = _match.RequestShopUpgrade(target, stat);
+                if (!IsOpen) return;
+                if (_match.SimulatesShopUpgrades) RefreshLevels();
+                else ShowPurchaseFeedback(result, target, label);
             });
         }
 
         private void RefreshLevels()
         {
-            _upgradeAvailability.text = _match.SimulatesShopUpgrades
-                ? "模擬升級模式－暫不影響實際戰鬥能力"
-                : "正式升級功能尚未開放";
+            var simulation = _match.SimulatesShopUpgrades;
             foreach (var row in _rows)
             {
                 var level = _match.GetShopUpgradeLevel(row.Target, row.Stat);
                 for (var i = 0; i < row.Levels.Length; i++)
                     row.Levels[i].color = i < level ? FilledUpgradeLevelColor : new Color(0.1f, 0.1f, 0.1f, 0.04f);
-                row.Plus.interactable = _match.CanRequestShopUpgrade(row.Target, row.Stat);
+
+                row.Price.gameObject.SetActive(!simulation);
+                row.Bonus.gameObject.SetActive(!simulation);
+                if (simulation)
+                {
+                    row.Plus.interactable = _match.CanRequestShopUpgrade(row.Target, row.Stat);
+                    continue;
+                }
+
+                var status = _match.GetFormalUpgradeStatus(row.Target, row.Stat);
+                var bonus = _match.GetCombatUpgradeBonus(row.Target, row.Stat) * 100f;
+                row.Bonus.text = $"{(row.Stat == UpgradeStat.Damage ? "傷害" : "射速")} +{bonus:0.##}%";
+                row.Plus.interactable = status == UpgradePurchaseStatus.Ready;
+                row.Price.color = status == UpgradePurchaseStatus.InsufficientPoints
+                    ? UnavailablePriceColor : PriceColor;
+                if (_match.IsUpgradeMaxLevel(row.Target, row.Stat))
+                    row.Price.text = "已滿級";
+                else if (_match.TryGetNextUpgradePrice(row.Target, row.Stat, out var price))
+                    row.Price.text = status == UpgradePurchaseStatus.InsufficientPoints
+                        ? $"升級需要{price}點　點數不足" : $"升級需要{price}點";
+                else
+                    row.Price.text = "價格未設定";
             }
+        }
+
+        private void ResetFeedback()
+        {
+            _feedbackUntil = 0;
+            _upgradeAvailability.color = DefaultTextColor;
+            _upgradeAvailability.text = _match.SimulatesShopUpgrades
+                ? "模擬升級模式－暫不影響實際戰鬥能力"
+                : string.Empty;
+        }
+
+        private void ShowPurchaseFeedback(UpgradePurchaseStatus status, UpgradeTarget target, string label)
+        {
+            if (status == UpgradePurchaseStatus.DuplicateRequest) return;
+            _upgradeAvailability.color = DefaultTextColor;
+            _upgradeAvailability.text = status switch
+            {
+                UpgradePurchaseStatus.Success => $"{(target == UpgradeTarget.Weapon ? "武器" : "砲台")}{label}升級成功",
+                UpgradePurchaseStatus.InsufficientPoints => "點數不足",
+                UpgradePurchaseStatus.MaxLevel => "已達最高等級",
+                UpgradePurchaseStatus.PreparationEnded or UpgradePurchaseStatus.NotPreparing => "準備時間已結束",
+                UpgradePurchaseStatus.InvalidPrice => "價格未設定",
+                _ => "目前無法購買"
+            };
+            _feedbackUntil = Time.unscaledTimeAsDouble + 1.5;
         }
 
         private Button CreateButton(Transform parent, string name, Vector2 position, Vector2 size)
@@ -402,11 +558,18 @@ namespace Phantom
             text.text = value;
             text.font = _font;
             text.fontSize = fontSize;
-            text.color = new Color(0.06f, 0.06f, 0.06f, 1f);
+            text.color = DefaultTextColor;
             text.alignment = TextAlignmentOptions.Center;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.raycastTarget = false;
             return text;
+        }
+
+        private void ShowAvailablePoints(int available)
+        {
+            _availablePoints.text = $"可用點數：{available}";
+            RefreshLevels();
+            RefreshHealing();
         }
 
         private static RectTransform CreateRect(Transform parent, string name, Vector2 size, Vector2 position)
