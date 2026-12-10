@@ -47,10 +47,13 @@ public class PhantoStatisticsSource : StatisticsSource
         _activePhantomsStats.OnValueChanged += OnActivePhatomsAlert;
         _statistics.Add(_activePhantomsStats);
 
-        _activeGoosStats = new Statistics("ACTIVE_GOOS", _gameplayManager.MaxGoos, _gameplayManager.MaxGoos);
-        _activeGoosStats.OnThresholdMetAlert += OnActiveGoosAlert;
-        _activeGoosStats.OnValueChanged += OnActiveGoosAlert;
-        _statistics.Add(_activeGoosStats);
+        if (gameObject.scene.name != "GameScene")
+        {
+            _activeGoosStats = new Statistics("ACTIVE_GOOS", _gameplayManager.MaxGoos, _gameplayManager.MaxGoos);
+            _activeGoosStats.OnThresholdMetAlert += OnActiveGoosAlert;
+            _activeGoosStats.OnValueChanged += OnActiveGoosAlert;
+            _statistics.Add(_activeGoosStats);
+        }
 
         _activePhantoStats = new Statistics("ACTIVE_PHANTO", GameplaySettingsManager.Instance.gameplaySettings.MaxWaves - 1, GameplaySettingsManager.Instance.gameplaySettings.MaxWaves - 1);
         _activePhantoStats.OnThresholdMetAlert += OnActivePhantoAlert;
@@ -67,7 +70,7 @@ public class PhantoStatisticsSource : StatisticsSource
         if (_isReady)
         {
             _activePhantomsStats.CurrentValue = PhantomManager.Instance.ActivePhantoms.Count;
-            _activeGoosStats.CurrentValue = PhantoGoo.ActiveGoos.Count;
+            if (_activeGoosStats != null) _activeGoosStats.CurrentValue = PhantoGoo.ActiveGoos.Count;
         }
     }
 

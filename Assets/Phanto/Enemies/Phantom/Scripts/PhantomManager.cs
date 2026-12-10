@@ -100,6 +100,8 @@ namespace Phantom
         [SerializeField] private TMP_FontAsset defenseFont;
         [SerializeField, Min(0.1f)] private float placementPromptDistance = 2f;
         [SerializeField, Min(0.0001f)] private float placementPromptScale = 0.00135f;
+        [FormerlySerializedAs("defensePromptScaleMultiplier")]
+        [SerializeField, Min(0.1f)] private float roomSetupErrorScaleMultiplier = 1f;
         [SerializeField, Min(0f)] private float placementPreviewHeightOffset = 0f;
         [SerializeField, Range(0.01f, 0.30f)] private float placementNavMeshSampleDistance = 0.30f;
         [SerializeField, Min(0.01f)] private float placementFloorTolerance = 0.06f;
@@ -121,12 +123,29 @@ namespace Phantom
         [SerializeField, Min(0f)] private float phantoDamage = 30f;
         [SerializeField, Min(0.01f)] private float phantoAttackInterval = 5f;
 
+        [Header("Upgrade shop")]
+        [SerializeField, Tooltip("Show match-only test levels in the shop without applying combat upgrades.")]
+        private bool simulateShopUpgrades = true;
+        [SerializeField, Min(0.25f)] private float shopDistance = 1.5f;
+        [SerializeField] private float shopVerticalOffset = -0.27f;
+        [SerializeField, Min(0.0001f)] private float shopCanvasScale = 0.00085f;
+
         public bool UsesDefenseCrystal => gameObject.scene.name == "GameScene";
         internal bool IsGameEnded => _gameEnded;
         internal float CombatSeconds => combatSeconds;
         public bool DefenseCombatActive => _started && !_gameEnded &&
             (!UsesDefenseCrystal || (_defenseWavePhase == DefenseWavePhase.Combat && Time.timeAsDouble < _waveDeadline));
         public UpgradeShopUI UpgradeShop => _upgradeShop;
+        internal bool SimulatesShopUpgrades => simulateShopUpgrades;
+        internal bool CanFireAutomaticTurret => gameObject.scene.name != "TutorialScene" &&
+            (!UsesDefenseCrystal || DefenseCombatActive);
+        private bool PreparationOpen => _defenseWavePhase == DefenseWavePhase.Preparing &&
+            Time.timeAsDouble < _waveDeadline;
+        internal bool CanOpenUpgradeShop => UsesDefenseCrystal && _roomSetupReady && _tableCrystalInstance != null &&
+            isActiveAndEnabled && _started && !_gameEnded && PreparationOpen && HasControllerFocus;
+        internal bool ShowDefenseEquipment => UsesDefenseCrystal && isActiveAndEnabled && _started &&
+            !_gameEnded && (_upgradeShop == null || !_upgradeShop.IsOpen);
+        private static bool HasControllerFocus => OVRManager.instance == null || OVRManager.hasInputFocus;
         public bool GameplayInputBlocked => gameObject.scene.name == "TutorialScene" ||
             (_upgradeShop != null && _upgradeShop.IsOpen) ||
             (UsesDefenseCrystal && !DefenseCombatActive);
@@ -134,9 +153,8 @@ namespace Phantom
             _defenseWavePhase == DefenseWavePhase.Combat &&
             (_combatDeadlineFrame < 0 || _combatDeadlineFrame == Time.frameCount);
         private bool CanToggleWaveTurretPlacement => UsesDefenseCrystal && _started && !_gameEnded &&
-            (_upgradeShop == null || !_upgradeShop.IsOpen) &&
-            _remainingTurrets > 0 &&
-            (_defenseWavePhase == DefenseWavePhase.Preparing || DefenseCombatActive);
+            (_upgradeShop == null || !_upgradeShop.IsOpen) && _shopInputFrame != Time.frameCount &&
+            _remainingTurrets > 0 && (PreparationOpen || DefenseCombatActive);
         public bool CanPlaceWaveTurret => _waveTurretPlacementEnabled && CanToggleWaveTurretPlacement;
         public CrystalChaseTarget DefenseTarget =>
             UsesDefenseCrystal && _tableCrystalInstance != null ? _tableCrystalInstance.CrystalChaseTarget : null;
@@ -153,7 +171,25 @@ namespace Phantom
         private readonly Collider[] _defensePlacementOverlaps = new Collider[1];
         private TextMeshProUGUI _rightHandHudText;
         private Canvas _rightHandHud;
+        private UIStatisticsManager _defenseWarningUI;
         private UpgradeShopUI _upgradeShop;
+        private global::PolterblastManager _playerWeapon;
+        private int _shopInputFrame = -1;
+        internal const int MaxUpgradeLevel = 4;
+        private readonly int[,] _upgradeLevels = new int[2, 2];
+        private readonly int[,] _simulatedUpgradeLevels = new int[2, 2];
+        private int _lastUpgradeFrame = -1;
+        // A future match economy can connect an atomic purchase that authorizes the next level.
+        // Formal upgrades are unavailable until a purchase handler is connected.
+        internal System.Func<UpgradeShopUI.UpgradeTarget, UpgradeShopUI.UpgradeStat, int, bool> AuthorizeUpgradePurchase
+            { get; set; }
+
+        [SerializeField, Min(5f)] private float roomSetupTimeoutSeconds = 45f;
+        private SceneDataLoader _roomLoader;
+        private PhantoScenePostProcessor _roomProcessor;
+        private bool _roomSetupAbandoned;
+        private bool _roomSetupReady;
+        private GameObject _roomSetupErrorCanvas;
         private enum DefenseWavePhase { Waiting, Preparing, Combat, Ending }
         private DefenseWavePhase _defenseWavePhase;
         private bool _waveTurretPlacementEnabled;
@@ -248,9 +284,10 @@ namespace Phantom
 
         private IEnumerator Start()
         {
-            yield return new WaitUntil(() => GameplaySettingsManager.Instance != null);
             // A fresh GameScene runs this once, regardless of which flow loaded it.
             var isFormalGame = UsesDefenseCrystal;
+            if (!isFormalGame)
+                yield return new WaitUntil(() => GameplaySettingsManager.Instance != null);
             if (!isFormalGame)
             {
                 Init();
@@ -271,10 +308,29 @@ namespace Phantom
                 InitializePhantomPool();
             }
 
-            while (!_sceneReady || _sceneRoom == null) yield return null;
+            if (!isFormalGame)
+                while (!_sceneReady || _sceneRoom == null) yield return null;
 
             if (isFormalGame)
             {
+                ClearSceneGoo();
+                _defenseWarningUI = FindObjectsByType<UIStatisticsManager>()
+                    .FirstOrDefault(ui => ui.gameObject.scene == gameObject.scene);
+                _playerWeapon = FindObjectsByType<global::PolterblastManager>()
+                    .FirstOrDefault(weapon => weapon.gameObject.scene == gameObject.scene);
+                if (_playerWeapon != null)
+                {
+                    _playerWeapon.BindDefenseMatch(this);
+                    _playerWeapon.RefreshVisibility();
+                }
+                else
+                {
+                    Debug.LogError("[UpgradeShop] The hand-held weapon manager is missing from GameScene.", this);
+                }
+
+                yield return WaitForDefenseRoom();
+                if (!_roomSetupReady) yield break;
+
                 var navigationReady = NavMeshGenerator.TryGetNavMeshGenerator(_sceneRoom, out _navMeshGenerator) &&
                                       _navMeshGenerator.HasFloorNavigation;
                 var approachPoints = navigationReady ? GetDefenseApproachPoints(_sceneRoom.FloorAnchors[0]) : null;
@@ -282,17 +338,9 @@ namespace Phantom
                 {
                     Debug.LogError($"[RoomSetup] {_sceneRoom.Anchor.Uuid}: placement blocked; " +
                                    $"floorNavMeshReady={navigationReady}, redCrystalCandidates={approachPoints?.Count ?? 0}.", this);
-                    var prompt = CreateDefenseText("RoomNavigationUnavailable", CameraRig.Instance.CenterEyeAnchor,
-                        new Vector2(1600f, 320f), 48f, 88f, out var canvas);
-                    canvas.transform.localPosition = new Vector3(0f, 0f, placementPromptDistance);
-                    canvas.transform.localScale = Vector3.one * placementPromptScale;
-                    prompt.text = navigationReady
-                        ? "找不到有效的敵方水晶位置\n按左扳機返回大廳重掃"
-                        : "無法建立房間導航\n按左扳機返回大廳重掃";
-                    while (!OVRInput.GetDown(OVRInput.RawButton.LIndexTrigger, OVRInput.Controller.LTouch))
-                        yield return null;
-                    Destroy(canvas);
-                    LobbyManager.ReloadLobby();
+                    yield return ShowRoomSetupFailure(navigationReady
+                        ? "找不到有效的敵方水晶位置"
+                        : "無法建立房間導航");
                     yield break;
                 }
 
@@ -303,6 +351,7 @@ namespace Phantom
                 Init();
                 InitializePhantomPool();
                 _started = true;
+                RefreshDefenseEquipment();
                 Debug.Log($"[GameEnd] fresh run: ended={_gameEnded}, wave=1, HP={_defenseHealth:F0}, " +
                           $"firstWaveTurretLimit={initialTurretLimit}, placement={_waveTurretPlacementEnabled}.", this);
                 _defenseWaveRoutine = StartCoroutine(RunDefenseWaves());
@@ -312,6 +361,94 @@ namespace Phantom
             _started = true;
             Debug.Log("[PhantomManager] Combat and wave system started.");
             OnWaveAdvance();
+        }
+
+        private IEnumerator WaitForDefenseRoom()
+        {
+            _roomLoader = FindObjectsByType<SceneDataLoader>()
+                .FirstOrDefault(loader => loader.gameObject.scene == gameObject.scene);
+            _roomProcessor = FindObjectsByType<PhantoScenePostProcessor>()
+                .FirstOrDefault(processor => processor.gameObject.scene == gameObject.scene);
+            var deadline = Time.realtimeSinceStartupAsDouble + roomSetupTimeoutSeconds;
+            var lastStage = string.Empty;
+            while (true)
+            {
+                var stage = _roomLoader != null && _roomLoader.HasPublishedRoomData
+                    ? (_sceneReady ? "場景處理與房間導航" : "房間空間對齊")
+                    : "載入 MR 房間";
+                if (stage != lastStage)
+                {
+                    lastStage = stage;
+                    Debug.Log($"[RoomSetup] GameScene: {stage}，共用逾時 {roomSetupTimeoutSeconds:F0} 秒。", this);
+                }
+
+                string failure = null;
+                if (_roomLoader == null || _roomProcessor == null)
+                    failure = "找不到房間初始化元件";
+                else if (_roomLoader.RoomLoadFailed)
+                    failure = "無法載入有效的 MR 房間";
+                else if (_roomProcessor.ProcessingFailed)
+                    failure = "無法處理 MR 房間場景";
+                else if (_sceneReady && _sceneRoom != null && _roomProcessor.ProcessingComplete &&
+                         GameplaySettingsManager.Instance != null && Time.realtimeSinceStartupAsDouble < deadline)
+                {
+                    _roomSetupReady = true;
+                    yield break;
+                }
+                else if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    failure = $"{stage}逾時";
+
+                if (failure != null)
+                {
+                    yield return ShowRoomSetupFailure(failure);
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
+        private IEnumerator ShowRoomSetupFailure(string reason)
+        {
+            AbandonRoomSetup();
+            Debug.LogError($"[RoomSetup] GameScene initialization failed: {reason}.", this);
+            var rig = CameraRig.Instance;
+            var head = rig != null ? rig.CenterEyeAnchor : Camera.main?.transform;
+            var prompt = CreateDefenseText("RoomInitializationFailed", head, new Vector2(1600f, 320f),
+                48f, 88f, out _roomSetupErrorCanvas);
+            _roomSetupErrorCanvas.transform.localPosition = new Vector3(0f, 0f, placementPromptDistance);
+            _roomSetupErrorCanvas.transform.localScale = Vector3.one *
+                (placementPromptScale * roomSetupErrorScaleMultiplier);
+            prompt.text = $"{reason}\n按 A 重試，或按左扳機返回大廳";
+
+            // A scene reload starts a new initialization with fresh MRUK, colliders and navigation.
+            yield return null;
+            while (true)
+            {
+                if (OVRInput.GetDown(OVRInput.RawButton.LIndexTrigger, OVRInput.Controller.LTouch))
+                {
+                    Debug.Log("[RoomSetup] Returning to LobbyScene after room initialization failure.", this);
+                    _roomSetupErrorCanvas.SetActive(false);
+                    LobbyManager.ReloadLobby();
+                    yield break;
+                }
+                if (OVRInput.GetDown(OVRInput.RawButton.A, OVRInput.Controller.RTouch))
+                {
+                    Debug.Log("[RoomSetup] Retrying room initialization in a fresh GameScene.", this);
+                    _roomSetupErrorCanvas.SetActive(false);
+                    UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("GameScene",
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
+        private void AbandonRoomSetup()
+        {
+            _roomSetupAbandoned = true;
+            _roomSetupReady = false;
+            if (_roomProcessor != null) _roomProcessor.CancelProcessing();
+            if (_roomLoader != null) _roomLoader.CancelRoomLoad();
         }
 
         private IEnumerator RunDefenseWaves()
@@ -349,7 +486,7 @@ namespace Phantom
                 _defenseWavePhase = DefenseWavePhase.Preparing;
                 _turretLimit = initialTurretLimit + waveIndex * turretsPerWave;
                 _remainingTurrets = _turretLimit;
-                _waveTurretPlacementEnabled = _remainingTurrets > 0;
+                _waveTurretPlacementEnabled = false;
                 UpdateRightHandHud();
                 _waveDeadline = Time.timeAsDouble + preparationSeconds;
                 LogWaveState("begin", "timed wave", _originCrystals.Count);
@@ -358,6 +495,7 @@ namespace Phantom
                 if (!CanContinueDefenseWave("enter combat")) yield break;
                 LogWaveState("end", "preparation timer elapsed", _originCrystals.Count);
 
+                if (_upgradeShop != null) _upgradeShop.SetOpen(false);
                 _defenseWavePhase = DefenseWavePhase.Combat;
                 _combatDeadlineFrame = -1;
                 _waveDeadline = Time.timeAsDouble + combatSeconds;
@@ -533,7 +671,7 @@ namespace Phantom
             if (!CanPlaceWaveTurret || !turret.isActiveAndEnabled) return false;
             _waveTurrets.Add(turret);
             _remainingTurrets--;
-            if (_remainingTurrets == 0) _waveTurretPlacementEnabled = false;
+            _waveTurretPlacementEnabled = false;
             UpdateRightHandHud();
             return true;
         }
@@ -570,14 +708,19 @@ namespace Phantom
                 if (pool != null) pool.Discard(projectile.gameObject);
                 else Destroy(projectile.gameObject);
             }
+            ClearSceneGoo();
+            var soundManager = PhantoGooSfxManager.Instance;
+            if (soundManager != null) soundManager.StopWaveEnemySounds();
+        }
+
+        private void ClearSceneGoo()
+        {
             foreach (var goo in PhantoGoo.ActiveGoos.ToArray())
             {
                 if (goo == null || goo.gameObject.scene != gameObject.scene) continue;
                 goo.StopSfx();
                 goo.Extinguish(false);
             }
-            var soundManager = PhantoGooSfxManager.Instance;
-            if (soundManager != null) soundManager.StopWaveEnemySounds();
         }
 
         private void InitializePhantomPool()
@@ -692,13 +835,9 @@ namespace Phantom
                     _rightHandHud.sortingOrder = 2;
                     PositionRightHandHud(head);
                     _upgradeShop = gameObject.AddComponent<UpgradeShopUI>();
-                    _upgradeShop.Initialize(hand, defenseFont, _rightHandHud, rightHandHudOffset,
-                        rightHandHudRotation, rightHandHudScale);
-                    var polterblastManager = FindAnyObjectByType<global::PolterblastManager>();
-                    if (polterblastManager == null)
-                        Debug.LogError("[UpgradeShop] PolterblastManager is missing; the shop cannot hide the weapon.", this);
-                    else
-                        _upgradeShop.ShopOpenStateChanged += polterblastManager.SetShopOpen;
+                    _upgradeShop.Initialize(this, defenseFont, shopDistance, shopVerticalOffset, shopCanvasScale);
+                    _upgradeShop.ShopOpenStateChanged += OnShopOpenStateChanged;
+                    _upgradeShop.UpgradeRequested += OnShopUpgradeRequested;
                     yield break;
                 }
                 yield return null;
@@ -1152,8 +1291,69 @@ namespace Phantom
 
         private void LateUpdate()
         {
+            if (_rightHandHud == null && _defenseWarningUI == null) return;
+            RefreshRightHandHudVisibility();
             if (_rightHandHud != null && _rightHandHud.isActiveAndEnabled && CameraRig.Instance != null)
                 PositionRightHandHud(CameraRig.Instance.CenterEyeAnchor);
+        }
+
+        private void OnShopOpenStateChanged(bool isOpen)
+        {
+            _shopInputFrame = Time.frameCount;
+            if (isOpen) _waveTurretPlacementEnabled = false;
+            if (_playerWeapon != null) _playerWeapon.OnShopStateChanged();
+            RefreshRightHandHudVisibility();
+        }
+
+        private void RefreshDefenseEquipment()
+        {
+            if (_playerWeapon != null) _playerWeapon.RefreshVisibility();
+            RefreshRightHandHudVisibility();
+        }
+
+        private void RefreshRightHandHudVisibility()
+        {
+            var visible = ShowDefenseEquipment && HasControllerFocus;
+            if (_rightHandHud != null && _rightHandHud.gameObject.activeSelf != visible)
+                _rightHandHud.gameObject.SetActive(visible);
+            if (_defenseWarningUI != null)
+                _defenseWarningUI.SetDefenseHealthWarning(visible ? _defenseHealth : 0f, maximumHealth);
+        }
+
+        internal int GetUpgradeLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
+            _upgradeLevels[(int)target, (int)stat];
+
+        internal int GetShopUpgradeLevel(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
+            SimulatesShopUpgrades ? _simulatedUpgradeLevels[(int)target, (int)stat] : GetUpgradeLevel(target, stat);
+
+        internal bool CanRequestShopUpgrade(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat) =>
+            CanOpenUpgradeShop && _upgradeShop != null && _upgradeShop.IsOpen &&
+            (SimulatesShopUpgrades || AuthorizeUpgradePurchase != null) &&
+            (uint)target < (uint)_upgradeLevels.GetLength(0) && (uint)stat < (uint)_upgradeLevels.GetLength(1) &&
+            GetShopUpgradeLevel(target, stat) < MaxUpgradeLevel;
+
+        private void OnShopUpgradeRequested(UpgradeShopUI.UpgradeTarget target, UpgradeShopUI.UpgradeStat stat)
+        {
+            if (!CanRequestShopUpgrade(target, stat) || _lastUpgradeFrame == Time.frameCount) return;
+            _lastUpgradeFrame = Time.frameCount;
+
+            if (SimulatesShopUpgrades)
+            {
+                _simulatedUpgradeLevels[(int)target, (int)stat]++;
+                return;
+            }
+
+            var nextLevel = GetUpgradeLevel(target, stat) + 1;
+            if (AuthorizeUpgradePurchase(target, stat, nextLevel))
+                _upgradeLevels[(int)target, (int)stat] = nextLevel;
+        }
+
+        private void ResetUpgrades()
+        {
+            AuthorizeUpgradePurchase = null;
+            System.Array.Clear(_upgradeLevels, 0, _upgradeLevels.Length);
+            System.Array.Clear(_simulatedUpgradeLevels, 0, _simulatedUpgradeLevels.Length);
+            _lastUpgradeFrame = -1;
         }
 
         private void PositionRightHandHud(Transform head)
@@ -1185,6 +1385,7 @@ namespace Phantom
             _defenseHealth = Mathf.Clamp(_defenseHealth - (fromPhanto ? phantoDamage : phantomDamage),
                 0f, maximumHealth);
             UpdateRightHandHud();
+            RefreshRightHandHudVisibility();
             if (fromPhanto) Debug.Log($"[DefenseCrystal] Phanto hit: {previousHealth} -> {_defenseHealth} HP.", this);
             if (_defenseHealth <= 0f)
                 EndDefenseGame(false, fromPhanto ? "Phanto hit depleted defense HP" : "Phantom hit depleted defense HP");
@@ -1211,6 +1412,9 @@ namespace Phantom
 
             _gameEnded = true;
             _started = false;
+            if (_upgradeShop != null) _upgradeShop.SetOpen(false);
+            ResetUpgrades();
+            RefreshDefenseEquipment();
             LogWaveState(won ? "victory" : "defeat", source, _originCrystals.Count);
             _defenseWavePhase = DefenseWavePhase.Ending;
             StopDefenseWaveRoutine();
@@ -1238,6 +1442,13 @@ namespace Phantom
 
         private void OnDisable()
         {
+            if (UsesDefenseCrystal)
+            {
+                AbandonRoomSetup();
+                if (_upgradeShop != null) _upgradeShop.SetOpen(false);
+                ResetUpgrades();
+                RefreshDefenseEquipment();
+            }
             StopDefenseWaveRoutine();
             if (UsesDefenseCrystal && _started && !_gameEnded)
             {
@@ -1260,6 +1471,7 @@ namespace Phantom
             settingsManager.OnWaveAdvance -= OnWaveAdvance;
 
             SceneBoundsChecker.WorldAligned -= OnWorldAligned;
+            if (UsesDefenseCrystal) StopAllCoroutines();
         }
 
         private void StopDefenseWaveRoutine()
@@ -1271,6 +1483,14 @@ namespace Phantom
 
         protected override void OnDestroy()
         {
+            if (_upgradeShop != null)
+            {
+                _upgradeShop.SetOpen(false);
+                _upgradeShop.ShopOpenStateChanged -= OnShopOpenStateChanged;
+                _upgradeShop.UpgradeRequested -= OnShopUpgradeRequested;
+                Destroy(_upgradeShop);
+            }
+            if (_roomSetupErrorCanvas != null) Destroy(_roomSetupErrorCanvas);
             if (_defenseCanvas != null) Destroy(_defenseCanvas);
             if (_rightHandHud != null) Destroy(_rightHandHud.gameObject);
             foreach (var target in _allPhantomTargets) target.Destruct();
@@ -1343,6 +1563,7 @@ namespace Phantom
 
         public void OnSceneDataProcessed(Transform sceneRoot)
         {
+            if (_roomSetupAbandoned) return;
             _sceneRoom = sceneRoot.GetComponentsInChildren<MRUKRoom>()
                 .FirstOrDefault(SceneDataLoader.HasUsableRoom);
             if (UsesDefenseCrystal && CameraRig.Instance != null)
@@ -1357,7 +1578,7 @@ namespace Phantom
 
         protected void OnWorldAligned()
         {
-            _sceneReady = true;
+            if (!_roomSetupAbandoned) _sceneReady = true;
         }
 
         /// <summary>

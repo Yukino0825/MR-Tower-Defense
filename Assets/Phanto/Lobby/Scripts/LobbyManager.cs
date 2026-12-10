@@ -39,8 +39,12 @@ public class LobbyManager : MonoBehaviour
     [SerializeField] private Texture2D startupCover;
     [SerializeField] private TMP_FontAsset startupFont;
 
+    [Header("Lobby cards")]
+    [SerializeField, Min(0.1f)] private float lobbyCardScaleMultiplier = 1.5f;
+    [SerializeField, Min(0.1f)] private float roomCardDistance = MRForegroundUI.RoomCardDistance;
+    [SerializeField, Min(0f)] private float roomCardCenterOffset = 0.27f;
+
     private const float RoomLoadTimeout = 20f;
-    private const float CardOffset = 0.19f;
     private static readonly OVRInput.RawButton[] LeftCoverButtons =
     {
         OVRInput.RawButton.X, OVRInput.RawButton.Y, OVRInput.RawButton.Start,
@@ -81,6 +85,10 @@ public class LobbyManager : MonoBehaviour
 
     private void Awake()
     {
+        InstructionsPrefab.transform.localScale *= lobbyCardScaleMultiplier;
+        PermissionParent.transform.localScale *= lobbyCardScaleMultiplier;
+        PermissionDontAskAgain.transform.localScale *= lobbyCardScaleMultiplier;
+        NoSceneModelParent.transform.localScale *= lobbyCardScaleMultiplier;
         _showingTitle = true;
         Debug.Log($"[Lobby] Awake: scene={gameObject.scene.name}，等待封面輸入。", this);
         InstructionsPrefab.SetActive(false);
@@ -332,8 +340,8 @@ public class LobbyManager : MonoBehaviour
         StopRoomLoadWatchdog();
         try
         {
-            var hasSavedRoom = await _dataLoader.RequestRoomScan("Lobby left trigger");
-            if (this != null && hasSavedRoom)
+            var confirmedNewLayout = await _dataLoader.RequestRoomScan("Lobby left trigger");
+            if (this != null && confirmedNewLayout)
             {
                 Debug.Log("[RoomSetup] Reloading saved room data in a fresh LobbyScene.", this);
                 _sceneTransitionRequested = true;
@@ -341,7 +349,7 @@ public class LobbyManager : MonoBehaviour
             }
             else if (this != null)
             {
-                Debug.LogWarning("[RoomSetup] 無法驗證裝置有可用的已儲存房間，保留目前資料，左扳機可重試。", this);
+                Debug.LogWarning("[RoomSetup] 未確認有新的房間設定，保留目前資料，左扳機可重試。", this);
                 if (!_dataLoader.TryGetLoadedSceneRoot(out _)) OnNoSceneModelAvailable();
             }
         }
@@ -502,9 +510,10 @@ public class LobbyManager : MonoBehaviour
     private void PositionRoomSetupCards()
     {
         var cards = InstructionsPrefab.transform;
-        MRForegroundUI.PositionCard(cards, _cardView);
-        cards.GetChild(0).SetLocalPositionAndRotation(new Vector3(CardOffset, 0f, 0f), Quaternion.identity);
-        cards.GetChild(1).SetLocalPositionAndRotation(new Vector3(-CardOffset, 0f, 0f), Quaternion.identity);
+        MRForegroundUI.PositionCard(cards, _cardView, distance: roomCardDistance);
+        var offset = cards.right * roomCardCenterOffset;
+        cards.GetChild(0).SetPositionAndRotation(cards.position + offset, cards.rotation);
+        cards.GetChild(1).SetPositionAndRotation(cards.position - offset, cards.rotation);
     }
 
     private static void LogCardState(Canvas card)

@@ -53,8 +53,9 @@ public class GameplayManager : MonoBehaviour
 
     public void OnGameGooScoreChange(Statistics statistics)
     {
-        if (statistics.IsThresholdMet && Phantom.PhantomManager.Instance is not { UsesDefenseCrystal: true })
-            OnGameOver(false);
+        if (gameObject.scene.name == "GameScene" ||
+            Phantom.PhantomManager.Instance is { UsesDefenseCrystal: true }) return;
+        if (statistics.IsThresholdMet) OnGameOver(false);
         OnGooScoreChange?.Invoke(statistics.ScoreDescription);
         OnGooPercentageScoreChange?.Invoke(statistics.Percentage);
     }

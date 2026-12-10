@@ -304,6 +304,8 @@ namespace Phanto
             float castTime,
             int layerMask)
         {
+            if (poolManager == null || !poolManager.SceneGooEnabled) yield break;
+
             numTrails = Mathf.Min(numTrails, MAX_TRAILS);
             var angDist = 360f / numTrails;
 

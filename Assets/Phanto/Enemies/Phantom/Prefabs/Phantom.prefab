@@ -470,6 +470,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   phantomController: {fileID: 2238294749957172385}
+  healthBarTemplate: {fileID: 3312915929654195668, guid: e502aa6b44ac8c34db5c490ea17b351d, type: 3}
+  healthBarHeight: 0.44
+  healthBarScale: 0.015
   initialState: 7
   meleeRange: 0.1
   spitRange: 0.3

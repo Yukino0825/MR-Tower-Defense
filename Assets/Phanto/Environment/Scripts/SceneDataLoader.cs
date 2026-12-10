@@ -52,7 +52,12 @@ namespace Phantom.Environment.Scripts
 
         private MRUK _mruk;
         private Transform _staticMesh;
+        [SerializeField, Min(5f)] private float roomLoadTimeoutSeconds = 25f;
+        private Coroutine _loadRoutine;
+        private bool _loadAbandoned;
         private bool _loading;
+        internal bool RoomLoadFailed { get; private set; }
+        internal bool HasPublishedRoomData => _roomDataPublished;
         private bool _roomDataPublished;
         private bool _spaceSetupInProgress;
         private bool _applicationPaused;
@@ -81,13 +86,15 @@ namespace Phantom.Environment.Scripts
             LoadMeshes();
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => CancelRoomLoad();
+
+        internal void CancelRoomLoad()
         {
-            if (_mruk != null)
-            {
-                _mruk.SceneLoadedEvent.RemoveListener(OnSceneAPIDataLoaded);
-                _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
-            }
+            _loadAbandoned = true;
+            _loading = false;
+            if (_loadRoutine != null) StopCoroutine(_loadRoutine);
+            _loadRoutine = null;
+            if (_mruk != null) _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
 
             if (anchorPrefavSpawner != null)
                 anchorPrefavSpawner.onPrefabSpawned.RemoveListener(OnRoomPrefabSpawned);
@@ -103,11 +110,11 @@ namespace Phantom.Environment.Scripts
         /// Loads the scene model from the headset or the provided JSON data.
         public void LoadMeshes()
         {
-            if (settings.LoadSceneOnStart && !_loading && !_roomDataPublished && !_spaceSetupInProgress)
+            if (settings.LoadSceneOnStart && !_loadAbandoned && !_loading && !_roomDataPublished && !_spaceSetupInProgress)
             {
                 _loading = true;
                 Debug.Log($"{Application.productName}: Loading scene.");
-                StartCoroutine(LoadSceneAPIData());
+                _loadRoutine = StartCoroutine(LoadSceneAPIData());
             }
         }
 
@@ -116,8 +123,53 @@ namespace Phantom.Environment.Scripts
         /// </summary>
         private IEnumerator LoadSceneAPIData()
         {
+            yield return null;
             Debug.Log($"{Application.productName}: Loading scene model.");
 
+            Task<MRUK.LoadDeviceResult> roomLoad = null;
+            try
+            {
+                PrepareRoomLoader();
+                roomLoad = BeginRoomLoad();
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+            }
+
+            if (roomLoad == null)
+            {
+                _loadRoutine = null;
+                CancelRoomLoad();
+                PublishRoomLoadFailure("could not start MRUK load");
+                yield break;
+            }
+
+            var deadline = Time.realtimeSinceStartupAsDouble + roomLoadTimeoutSeconds;
+            while (!roomLoad.IsCompleted && Time.realtimeSinceStartupAsDouble < deadline)
+                yield return null;
+            if (!roomLoad.IsCompleted)
+            {
+                _loadRoutine = null;
+                CancelRoomLoad();
+                PublishRoomLoadFailure($"MRUK load timed out after {roomLoadTimeoutSeconds:F0}s");
+                yield break;
+            }
+
+            _loadRoutine = null;
+            _loading = false;
+            if (roomLoad.IsFaulted) Debug.LogException(roomLoad.Exception, this);
+            var status = roomLoad.IsCanceled ? "cancelled" : roomLoad.IsFaulted ? "faulted" : roomLoad.Result.ToString();
+            Debug.Log($"[RoomSetup] {gameObject.scene.name}: MRUK load={status}; rooms={_mruk.Rooms.Count}.", this);
+            if (!roomLoad.IsCanceled && !roomLoad.IsFaulted &&
+                roomLoad.Result == MRUK.LoadDeviceResult.Success && _mruk.Rooms.Any(HasUsableRoom))
+                OnSceneAPIDataLoaded();
+            else
+                PublishRoomLoadFailure($"MRUK returned {status} without a usable room");
+        }
+
+        private void PrepareRoomLoader()
+        {
             if (_mruk == null)
             {
                 // Scene Manager from previous scene.
@@ -136,58 +188,45 @@ namespace Phantom.Environment.Scripts
             anchorPrefavSpawner.onPrefabSpawned.AddListener(OnRoomPrefabSpawned);
             _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
             _mruk.RoomCreatedEvent.AddListener(OnRoomCreated);
-            _mruk.SceneLoadedEvent.RemoveListener(OnSceneAPIDataLoaded);
-            _mruk.SceneLoadedEvent.AddListener(OnSceneAPIDataLoaded);
-            Debug.Log($"[SceneDataLoader] {gameObject.scene.name}: subscribed to MRUK.SceneLoadedEvent.", this);
-            System.Threading.Tasks.Task<MRUK.LoadDeviceResult> roomLoad;
+        }
+
+        private void PublishRoomLoadFailure(string reason)
+        {
+            _loading = false;
+            RoomLoadFailed = true;
+            Debug.LogWarning($"[RoomSetup] {gameObject.scene.name}: {reason}.", this);
+            NoSceneModelAvailable?.Invoke();
+        }
+
+        private Task<MRUK.LoadDeviceResult> BeginRoomLoad()
+        {
             switch (settings.SceneDataSource)
             {
                 // Scene API data.
                 case SceneDataSource.SceneApi:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.DeviceWithJsonFallback;
                     _mruk.SceneSettings.LoadSceneOnStartup = false;
-                    roomLoad = _mruk.LoadSceneFromDevice(requestSceneCaptureIfNoDataFound: false);
-                    break;
+                    return _mruk.LoadSceneFromDevice(requestSceneCaptureIfNoDataFound: false);
                 // Static mesh data.
                 case SceneDataSource.StaticMeshDataPrefab:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.Prefab;
-                    roomLoad = _mruk.LoadSceneFromPrefab(_mruk.SceneSettings.RoomPrefabs[0]);
-                    // LoadStaticMesh(settings.SceneJson);
-                    break;
+                    return _mruk.LoadSceneFromPrefab(_mruk.SceneSettings.RoomPrefabs[0]);
                 case SceneDataSource.StaticMeshDataJson:
                     _mruk.SceneSettings.DataSource = MRUK.SceneDataSource.Json;
-                    roomLoad = _mruk.LoadSceneFromJsonString(_mruk.SceneSettings.SceneJsons[0].ToString());
-                    // LoadStaticMesh(settings.SceneJson);
-                    break;
+                    return _mruk.LoadSceneFromJsonString(_mruk.SceneSettings.SceneJsons[0].ToString());
                 default:
                     throw new ArgumentOutOfRangeException();
-            }
-
-            yield return new WaitUntil(() => roomLoad.IsCompleted);
-            _loading = false;
-            if (roomLoad.IsFaulted) Debug.LogException(roomLoad.Exception, this);
-            var status = roomLoad.IsCanceled ? "cancelled" : roomLoad.IsFaulted ? "faulted" : roomLoad.Result.ToString();
-            Debug.Log($"[RoomSetup] {gameObject.scene.name}: MRUK load={status}; rooms={_mruk.Rooms.Count}.", this);
-            if (!roomLoad.IsCanceled && !roomLoad.IsFaulted &&
-                roomLoad.Result == MRUK.LoadDeviceResult.Success && _mruk.Rooms.Any(HasUsableRoom))
-            {
-                OnSceneAPIDataLoaded();
-            }
-            else if (!_roomDataPublished)
-            {
-                Debug.LogWarning($"[SceneDataLoader] {gameObject.scene.name}: room load did not produce a room.", this);
-                NoSceneModelAvailable?.Invoke();
             }
         }
 
         private void OnRoomCreated(MRUKRoom room)
         {
-            room.transform.SetParent(sceneRoot, true);
+            if (!_loadAbandoned) room.transform.SetParent(sceneRoot, true);
         }
 
         private void OnRoomPrefabSpawned()
         {
-            StartCoroutine(WaitForPrefabSpawned());
+            if (!_loadAbandoned) StartCoroutine(WaitForPrefabSpawned());
         }
 
         public IEnumerator WaitForPrefabSpawned()
@@ -217,13 +256,12 @@ namespace Phantom.Environment.Scripts
 
             _spaceSetupInProgress = true;
             var request = ++_spaceSetupRequestCount;
-            var loadedRooms = _mruk != null
-                ? new HashSet<Guid>(_mruk.Rooms.Select(room => room.Anchor.Uuid))
-                : new HashSet<Guid>();
-            var savedRooms = new List<OVRAnchor>();
+
             Debug.Log($"[RoomSetup] #{request} source={source}; requested at {Time.realtimeSinceStartup:F2}s.", this);
             try
             {
+                var before = await ReadSavedRoomLayouts();
+                if (this == null) return false;
                 var completed = await OVRScene.RequestSpaceSetup();
                 if (this == null) return false;
                 Debug.Log($"[RoomSetup] #{request}: SDK completed={completed}. Its bool does not distinguish save from cancellation.", this);
@@ -231,20 +269,16 @@ namespace Phantom.Environment.Scripts
 
                 while (this != null && _applicationPaused) await Task.Yield();
                 if (this == null) return false;
-                var result = await OVRAnchor.FetchAnchorsAsync(savedRooms, new OVRAnchor.FetchOptions
-                {
-                    SingleComponentType = typeof(OVRRoomLayout)
-                });
+                var after = await ReadSavedRoomLayouts();
                 if (this == null) return false;
-                var usableLayouts = savedRooms.Where(room => room.TryGetComponent<OVRRoomLayout>(out var layout) &&
-                    layout.TryGetRoomLayout(out var ceiling, out var floor, out var walls) &&
-                    ceiling != Guid.Empty && floor != Guid.Empty && walls is { Length: >= 3 })
-                    .Select(room => room.Uuid).ToArray();
-                var differentRoomIds = result.Success && !loadedRooms.SetEquals(usableLayouts);
-                Debug.Log($"[RoomSetup] #{request}: saved layout lookup={result.Status}; " +
-                          $"count={savedRooms.Count}, usable={usableLayouts.Length}; " +
-                          $"roomIdsChanged={differentRoomIds}; ids={string.Join(", ", usableLayouts)}.", this);
-                return result.Success && usableLayouts.Length > 0;
+                // An unchanged layout can be a cancellation or a save without observable changes.
+                // Require positive evidence of a new/updated layout, even if the room UUID stayed the same.
+                var savedChange = before != null && after != null &&
+                    after.Any(layout => !before.Contains(layout));
+                Debug.Log($"[RoomSetup] #{request}: saved layouts before={before?.Count.ToString() ?? "unavailable"}, " +
+                          $"after={after?.Count.ToString() ?? "unavailable"}, " +
+                          $"result={(savedChange ? "verified change" : "unconfirmed; keeping existing room")}.", this);
+                return savedChange;
             }
             catch (Exception error)
             {
@@ -254,8 +288,31 @@ namespace Phantom.Environment.Scripts
             }
             finally
             {
-                foreach (var savedRoom in savedRooms) savedRoom.Dispose();
                 _spaceSetupInProgress = false;
+            }
+        }
+
+        private static async Task<HashSet<string>> ReadSavedRoomLayouts()
+        {
+            var rooms = new List<OVRAnchor>();
+            try
+            {
+                var result = await OVRAnchor.FetchAnchorsAsync(rooms, new OVRAnchor.FetchOptions
+                {
+                    SingleComponentType = typeof(OVRRoomLayout)
+                });
+                if (!result.Success) return null;
+                var layouts = new HashSet<string>();
+                foreach (var room in rooms)
+                    if (room.TryGetComponent<OVRRoomLayout>(out var layout) &&
+                        layout.TryGetRoomLayout(out var ceiling, out var floor, out var walls) &&
+                        ceiling != Guid.Empty && floor != Guid.Empty && walls is { Length: >= 3 })
+                        layouts.Add($"{room.Uuid}/{ceiling}/{floor}/{string.Join(",", walls.OrderBy(id => id))}");
+                return layouts;
+            }
+            finally
+            {
+                foreach (var room in rooms) room.Dispose();
             }
         }
 
@@ -308,7 +365,7 @@ namespace Phantom.Environment.Scripts
 
         private void OnSceneAPIDataLoaded()
         {
-            if (_roomDataPublished || !_mruk.Rooms.Any(HasUsableRoom)) return;
+            if (_loadAbandoned || RoomLoadFailed || _roomDataPublished || !_mruk.Rooms.Any(HasUsableRoom)) return;
             _roomDataPublished = true;
             Debug.Log($"[RoomSetup] {gameObject.scene.name}: floor and boundaries ready for " +
                       $"{string.Join(", ", _mruk.Rooms.Where(HasUsableRoom).Select(room => room.Anchor.Uuid))}.", this);

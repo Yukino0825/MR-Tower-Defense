@@ -91,7 +91,19 @@ namespace Phanto
             set => movementSettings.hoverNoiseFrequency = value;
         }
 
-        public float Health { get; private set; } = 100f;
+        private float _health = 100f;
+        internal event Action HealthChanged;
+
+        public float Health
+        {
+            get => _health;
+            private set
+            {
+                if (_health.Equals(value)) return;
+                _health = value;
+                HealthChanged?.Invoke();
+            }
+        }
 
         private void Awake()
         {

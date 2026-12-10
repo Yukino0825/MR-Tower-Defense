@@ -54,6 +54,16 @@ public class UIStatisticsManager : MonoBehaviour
     [SerializeField]
     private bool debugInfo;
 
+    [Header("Defense health warning")]
+    [SerializeField, Range(0f, 1f)] private float defenseWarningRatio = 0.50f;
+    [SerializeField, Range(0f, 1f)] private float defenseCriticalRatio = 0.30f;
+    [SerializeField, Min(0.05f)] private float defenseCriticalBlinkInterval = 0.5f;
+
+    internal enum DefenseWarning { Hidden, Low, Critical }
+    private bool _useDefenseWarning;
+    private DefenseWarning _defenseWarning;
+    private double _nextDefenseBlink;
+
     private int _alertLevel = -1;
     private bool _blinkCurrentStatus;
 
@@ -63,13 +73,38 @@ public class UIStatisticsManager : MonoBehaviour
 
     private void Awake()
     {
-        gooCounterText.gameObject.SetActive(false);
-        gooCounterTextHand.gameObject.SetActive(false);
-        gooIconHand.gameObject.SetActive(false);
+        _useDefenseWarning = gameObject.scene.name == "GameScene";
+        if (gooCounterText != null) gooCounterText.gameObject.SetActive(false);
+        if (gooCounterTextHand != null) gooCounterTextHand.gameObject.SetActive(false);
+        if (gooIconHand != null) gooIconHand.gameObject.SetActive(false);
+        if (!_useDefenseWarning) return;
+
+        if (gooIcon != null) gooIcon.gameObject.SetActive(false);
+        if (gooCounterTextHand == null || gooIconHand == null) return;
+
+        // Keep the original Canvas, right-hand attachment and triangle sprite.
+        gooCounterTextHand.text = "據點生命值";
+        gooCounterTextHand.color = Color.white;
+        gooCounterTextHand.alignment = TextAlignmentOptions.Center;
+        gooCounterTextHand.raycastTarget = false;
+        gooIconHand.raycastTarget = false;
+        gooIconHand.enabled = false;
+        gooIconHand.gameObject.SetActive(true);
     }
 
     private void LateUpdate()
     {
+        if (_useDefenseWarning)
+        {
+            if (_defenseWarning == DefenseWarning.Critical && gooIconHand != null &&
+                Time.unscaledTimeAsDouble >= _nextDefenseBlink)
+            {
+                gooIconHand.enabled = !gooIconHand.enabled;
+                _nextDefenseBlink = Time.unscaledTimeAsDouble + defenseCriticalBlinkInterval;
+            }
+            return;
+        }
+
         if (_alertLevel >= gooAlertBlinkLevel)
         {
             _blinkCurrentTime += Time.deltaTime;
@@ -121,6 +156,8 @@ public class UIStatisticsManager : MonoBehaviour
     /// </summary>
     public void UpdateGooCounter(float value)
     {
+        if (_useDefenseWarning) return;
+
         var iconColor = Color.white;
 
         //default values
@@ -195,5 +232,33 @@ public class UIStatisticsManager : MonoBehaviour
     public float GetAlertLevel()
     {
         return _alertLevel;
+    }
+
+    internal static DefenseWarning GetDefenseWarning(float health, float maximumHealth, float low, float critical)
+    {
+        if (!(health > 0f) || !(maximumHealth > 0f)) return DefenseWarning.Hidden;
+        var ratio = health / maximumHealth;
+        if (ratio > low) return DefenseWarning.Hidden;
+        return ratio <= critical ? DefenseWarning.Critical : DefenseWarning.Low;
+    }
+
+    internal void SetDefenseHealthWarning(float health, float maximumHealth)
+    {
+        if (!_useDefenseWarning || gooCounterTextHand == null || gooIconHand == null) return;
+        var state = GetDefenseWarning(health, maximumHealth, defenseWarningRatio, defenseCriticalRatio);
+        if (state == _defenseWarning) return;
+        _defenseWarning = state;
+
+        bool visible = state != DefenseWarning.Hidden;
+        gooIconHand.color = state == DefenseWarning.Critical ? Color.red : (Color)new Color32(254, 255, 104, 255);
+        gooIconHand.enabled = visible;
+        gooCounterTextHand.gameObject.SetActive(visible);
+        _nextDefenseBlink = state == DefenseWarning.Critical
+            ? Time.unscaledTimeAsDouble + defenseCriticalBlinkInterval : 0d;
+    }
+
+    private void OnDisable()
+    {
+        SetDefenseHealthWarning(0f, 1f);
     }
 }

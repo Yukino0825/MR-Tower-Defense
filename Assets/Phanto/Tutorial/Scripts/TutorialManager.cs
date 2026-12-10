@@ -33,7 +33,7 @@ public class TutorialManager : MonoBehaviour
 
     [Header("Welcome card layout")]
     [SerializeField, Min(0.1f)] private float welcomeCardDistance = MRForegroundUI.RoomCardDistance;
-    [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.2f;
+    [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.8f;
 
     private TutorialContinueButton _menuButton;
     private Transform _menuCanvas;

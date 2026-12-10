@@ -73,10 +73,13 @@ namespace Phanto.Enemies.DebugScripts
 
         private void SpawnRandomGoo()
         {
+            var pool = PoolManagerSingleton.Instance;
+            if (pool == null || !pool.SceneGooEnabled) return;
+
             // Start a random goo on floor/furniture.
             var triangle = NavMeshBookKeeper.GetAllTriangles().RandomElement();
 
-            PoolManagerSingleton.Instance.Create(gooPrefab, triangle.GetRandomPoint(),
+            pool.StartGoo(gooPrefab, triangle.GetRandomPoint(),
                 Quaternion.LookRotation(Vector3.up));
         }
 

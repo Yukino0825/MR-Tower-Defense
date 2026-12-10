@@ -1,7 +1,6 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 using Meta.XR.Samples;
-using System;
 using Phantom;
 using UnityEngine;
 
@@ -14,11 +13,13 @@ public class PolterblastManager : MonoBehaviour
     [SerializeField] private GameObject Polterblast;
     private bool _isVisible;
     private bool _hasInputFocus = true;
-    private bool _shopIsOpen;
-    private bool _wasVisibleBeforeShop;
+    private PhantomManager _defenseMatch;
+    private GameplaySettingsManager _waveSettings;
+    private PolterblastTrigger _playerTrigger;
 
     private void Awake()
     {
+        _hasInputFocus = OVRManager.instance == null || OVRManager.hasInputFocus;
         OVRManager.InputFocusAcquired += OnFocusAcquired;
         OVRManager.InputFocusLost += OnFocusLost;
     }
@@ -30,12 +31,13 @@ public class PolterblastManager : MonoBehaviour
             _isVisible = true; // Show Polterblast when not in the game context
             OnFocusAcquired();
         }
-        else if (GameplaySettingsManager.Instance.WavesAvailable)
+        else if (GameplaySettingsManager.Instance is { WavesAvailable: true } settings)
         {
             // Keep Polterblast equipped on the right hand throughout every wave.
             _isVisible = true;
             UpdatePolterblastVisibility();
-            GameplaySettingsManager.Instance.OnNewWave.AddListener(OnNewWave);
+            _waveSettings = settings;
+            _waveSettings.OnNewWave.AddListener(OnNewWave);
         }
     }
 
@@ -45,32 +47,30 @@ public class PolterblastManager : MonoBehaviour
         UpdatePolterblastVisibility();
     }
 
-    public void SetShopOpen(bool isOpen)
+    internal void BindDefenseMatch(PhantomManager match)
     {
-        if (_shopIsOpen == isOpen) return;
+        _defenseMatch = match;
+        _playerTrigger = Polterblast.GetComponentInChildren<PolterblastTrigger>(true);
+    }
 
-        if (isOpen)
-        {
-            _wasVisibleBeforeShop = Polterblast.activeSelf;
-            _shopIsOpen = true;
-            Polterblast.SetActive(false);
-            return;
-        }
-
-        _shopIsOpen = false;
-        Polterblast.SetActive(_wasVisibleBeforeShop && _hasInputFocus);
+    internal void OnShopStateChanged()
+    {
+        if (_playerTrigger != null)
+            _playerTrigger.RequireTriggerRelease(stopFire: false);
+        RefreshVisibility();
     }
 
     private void OnDestroy()
     {
         OVRManager.InputFocusAcquired -= OnFocusAcquired;
         OVRManager.InputFocusLost -= OnFocusLost;
+        if (_waveSettings != null) _waveSettings.OnNewWave.RemoveListener(OnNewWave);
     }
 
     private void OnFocusLost()
     {
         _hasInputFocus = false;
-        Polterblast.SetActive(false);
+        RefreshVisibility();
     }
 
     private void OnFocusAcquired()
@@ -79,15 +79,15 @@ public class PolterblastManager : MonoBehaviour
         UpdatePolterblastVisibility();
     }
 
-    private void UpdatePolterblastVisibility()
-    {
-        if (_shopIsOpen)
-        {
-            _wasVisibleBeforeShop = _isVisible && _hasInputFocus;
-            Polterblast.SetActive(false);
-            return;
-        }
+    private void UpdatePolterblastVisibility() => RefreshVisibility();
 
-        Polterblast.SetActive(_isVisible && _hasInputFocus);
+    internal void RefreshVisibility()
+    {
+        var visible = _defenseMatch != null ? _defenseMatch.ShowDefenseEquipment : _isVisible;
+        var shouldShow = visible && _hasInputFocus;
+        if (Polterblast.activeSelf == shouldShow) return;
+        if (!shouldShow && _defenseMatch != null && _playerTrigger != null)
+            _playerTrigger.RequireTriggerRelease(stopFire: true);
+        Polterblast.SetActive(shouldShow);
     }
 }
