@@ -60,6 +60,10 @@ namespace Phantom.Environment.Scripts
             new List<MRUKAnchor>();
 
         private bool _sceneReady;
+        private bool _processingCancelled;
+        private Coroutine _processingRoutine;
+        internal bool ProcessingFailed { get; private set; }
+        internal bool ProcessingComplete { get; private set; }
 
         private void OnEnable()
         {
@@ -69,11 +73,50 @@ namespace Phantom.Environment.Scripts
         private void OnDisable()
         {
             SceneBoundsChecker.WorldAligned -= OnWorldAligned;
+            CancelProcessing();
         }
 
         public void PostProcessScene(Transform sceneRoot)
         {
-            StartCoroutine(PostProcessInternal(sceneRoot));
+            if (_processingCancelled || ProcessingFailed || ProcessingComplete || _processingRoutine != null) return;
+            _processingRoutine = StartCoroutine(RunPostProcessing(sceneRoot));
+        }
+
+        internal void CancelProcessing()
+        {
+            _processingCancelled = true;
+            if (_processingRoutine != null) StopCoroutine(_processingRoutine);
+            _processingRoutine = null;
+        }
+
+        private IEnumerator RunPostProcessing(Transform sceneRoot)
+        {
+            // Defer one frame so the routine is registered before publishing success or failure.
+            yield return null;
+            var work = PostProcessInternal(sceneRoot);
+            while (true)
+            {
+                object instruction;
+                try
+                {
+                    if (!work.MoveNext())
+                    {
+                        ProcessingComplete = true;
+                        Debug.Log("[RoomNavigation] Scene processing complete.", this);
+                        break;
+                    }
+                    instruction = work.Current;
+                }
+                catch (Exception error)
+                {
+                    ProcessingFailed = true;
+                    Debug.LogError("[RoomNavigation] Scene processing failed.", this);
+                    Debug.LogException(error, this);
+                    break;
+                }
+                yield return instruction;
+            }
+            _processingRoutine = null;
         }
 
         private IEnumerator PostProcessInternal(Transform sceneRoot)
@@ -107,7 +150,8 @@ namespace Phantom.Environment.Scripts
             var rooms = sceneRoot.GetComponentsInChildren<MRUKRoom>(true)
                 .Where(SceneDataLoader.HasUsableRoom).ToArray();
 
-            Assert.IsTrue(rooms.Length > 0);
+            if (rooms.Length == 0)
+                throw new InvalidOperationException("No usable MRUK room to post-process.");
 
             // Process each room, generate navmesh, modify scene mesh etc.
             foreach (var room in rooms)
@@ -247,7 +291,9 @@ namespace Phantom.Environment.Scripts
             }
 
             // At this point all furniture is set up and we can validate reachability.
-            yield return StartCoroutine(NavMeshBookKeeper.ValidateRooms(rooms));
+            // Step this enumerator here so validation failures are reported by RunPostProcessing.
+            var validation = NavMeshBookKeeper.ValidateRooms(rooms);
+            while (validation.MoveNext()) yield return validation.Current;
 
             SceneDataProcessed?.Invoke(sceneRoot);
         }

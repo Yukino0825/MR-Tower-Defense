@@ -87,7 +87,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 574839282008313859}
-        m_TargetAssemblyTypeName: FieroScenePostProcessor, Assembly-CSharp
+        m_TargetAssemblyTypeName: Phantom.Environment.Scripts.PhantoScenePostProcessor, Assembly-CSharp
         m_MethodName: PostProcessScene
         m_Mode: 0
         m_Arguments:

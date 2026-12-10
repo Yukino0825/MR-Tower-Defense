@@ -78,6 +78,9 @@ public class PolterblastTrigger : MonoBehaviour
 
     public ParticleSystem EctoParticleSystem => ectoParticleSystem;
     public Vector3 Position => transform.position;
+    private bool _waitForTriggerRelease;
+    internal System.Func<bool> AutomaticTargetValid { get; set; }
+
     private bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
     internal float ProjectileDamageMultiplier => IsTurretWeapon ? turretDamageMultiplier : playerDamageMultiplier;
 
@@ -125,7 +128,7 @@ public class PolterblastTrigger : MonoBehaviour
     private void OnDisable()
     {
         StopHapticLoop();
-        ResetShotTiming();
+        if (IsTurretWeapon) ResetShotTiming();
 
         triggerDictionary.Remove(ectoParticleSystem.gameObject);
     }
@@ -137,18 +140,25 @@ public class PolterblastTrigger : MonoBehaviour
 
     private void Update()
     {
-        if (Phantom.PhantomManager.Instance is not { GameplayInputBlocked: true } &&
-            (OVRInput.Get(triggerButton) || automaticEnabled))
-            _triggerPulled = true;
+        var manager = Phantom.PhantomManager.Instance;
+        if (IsTurretWeapon)
+        {
+            _triggerPulled = automaticEnabled && manager is not { CanFireAutomaticTurret: false };
+        }
         else
-            _triggerPulled = false;
+        {
+            var held = OVRInput.Get(triggerButton);
+            _triggerPulled = !_waitForTriggerRelease && held && manager is not { GameplayInputBlocked: true };
+            if (!held) _waitForTriggerRelease = false;
+        }
 
         var rateMultiplier = IsTurretWeapon ? turretFireRateMultiplier : playerFireRateMultiplier;
         var interval = FireInterval / (float.IsFinite(rateMultiplier) ? Mathf.Max(0.01f, rateMultiplier) : 1f);
         if (_triggerPulled)
         {
             var now = Time.timeAsDouble;
-            if (now >= _nextShotTime)
+            if (now >= _nextShotTime &&
+                (!IsTurretWeapon || AutomaticTargetValid == null || AutomaticTargetValid()))
             {
                 Play();
                 var muzzle = ectoParticleSystem.transform;
@@ -357,11 +367,22 @@ public class PolterblastTrigger : MonoBehaviour
         }
     }
 
+    internal void RequireTriggerRelease(bool stopFire)
+    {
+        _waitForTriggerRelease = true;
+        if (stopFire && isActiveAndEnabled) StopFireEffects();
+    }
+
     internal void ClearWaveFire()
+    {
+        StopFireEffects();
+        if (IsTurretWeapon) ResetShotTiming();
+    }
+
+    private void StopFireEffects()
     {
         automaticEnabled = false;
         _triggerPulled = false;
-        ResetShotTiming();
         _hapticsActive = false;
         StopHapticLoop();
         StopHose();

@@ -132,33 +132,37 @@ namespace Phanto
                 return;
             }
 
-            var count = collision.GetContacts(_contactPoints);
-            Assert.IsTrue(count > 0);
-
-            var contact = _contactPoints[0];
-
-            // to avoid z-fighting with the hit surface, move the goo a tiny bit above surface.
-            var offsetPoint = contact.point + contact.normal * 0.002f;
-
-            var gooObject = _poolManager.StartGoo(offsetPoint, Quaternion.LookRotation(contact.normal));
-
-            switch (_winCondition)
+            var pool = _poolManager != null ? _poolManager : PoolManagerSingleton.Instance;
+            GameObject gooObject = null;
+            if (pool != null && pool.SceneGooEnabled && collision.GetContacts(_contactPoints) > 0)
             {
-                case GameplaySettings.WinCondition.DefeatPhanto:
-                    break;
-                case GameplaySettings.WinCondition.DefeatAllPhantoms:
-                    // Non-permanent impact VFX/SFX
-                    if (gooObject.TryGetComponent<PhantoGoo>(out var goo))
-                    {
-                        goo.Extinguish();
-                        PoolManagerSingleton.Instance.Discard(gameObject);
-                        return;
-                    }
-                    break;
+                var contact = _contactPoints[0];
+                // Raise the deposit slightly above the surface to avoid z-fighting.
+                var offsetPoint = contact.point + contact.normal * 0.002f;
+                gooObject = pool.StartGoo(offsetPoint, Quaternion.LookRotation(contact.normal));
+            }
+
+            if (_winCondition == GameplaySettings.WinCondition.DefeatAllPhantoms && pool != null)
+            {
+                if (!pool.SceneGooEnabled)
+                {
+                    pool.Discard(gameObject);
+                    return;
+                }
+                if (gooObject != null && gooObject.TryGetComponent<PhantoGoo>(out var goo))
+                {
+                    goo.Extinguish();
+                    pool.Discard(gameObject);
+                    return;
+                }
             }
 
             _numBounces++;
-            if (_numBounces >= maxbounces) PoolManagerSingleton.Instance.Discard(gameObject);
+            if (_numBounces >= maxbounces)
+            {
+                if (pool != null) pool.Discard(gameObject);
+                else Destroy(gameObject);
+            }
         }
 
         public void NotifyLauncher()

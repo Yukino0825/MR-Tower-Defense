@@ -108,11 +108,21 @@ namespace Phantom
 
         public bool Tutorial { get; internal set; } = false;
 
+        [Header("Health bar")]
+        [SerializeField] private PhantoScorebar healthBarTemplate;
+        [SerializeField, Min(0f)] private float healthBarHeight = 0.44f;
+        [SerializeField, Min(0.001f)] private float healthBarScale = 0.015f;
+
         protected override void Awake()
         {
             if (_gravity == default) _gravity = Physics.gravity.y;
 
             e = GetComponent<Enemy>();
+            if (healthBarTemplate != null && e != null)
+            {
+                var healthBar = Instantiate(healthBarTemplate, transform, false);
+                healthBar.InitializeProportional(e, healthBarHeight, healthBarScale);
+            }
         }
 
         private IEnumerator Start()

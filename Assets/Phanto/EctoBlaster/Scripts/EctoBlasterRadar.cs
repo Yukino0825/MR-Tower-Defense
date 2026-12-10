@@ -39,6 +39,22 @@ namespace Phantom.EctoBlaster.Scripts
         private PolterblastTrigger _blasterTrigger;
 
         private Transform _transform;
+        private AimTarget _target;
+
+        private readonly struct AimTarget
+        {
+            internal readonly Transform Point;
+            private readonly global::Phanto.Enemy _enemy;
+
+            internal AimTarget(Transform point, global::Phanto.Enemy enemy)
+            {
+                Point = point;
+                _enemy = enemy;
+            }
+
+            internal bool IsAlive => Point != null && Point.gameObject.activeInHierarchy &&
+                _enemy != null && _enemy.isActiveAndEnabled && _enemy.Health > 0f && !_enemy.invulnerable;
+        }
 
         public float BlastRadius { get; set; } = 0.5f;
         public bool WaveManaged { get; set; }
@@ -64,6 +80,7 @@ namespace Phantom.EctoBlaster.Scripts
 
         private void OnDisable()
         {
+            _target = default;
             if (_blasterTrigger != null) _blasterTrigger.AutomaticEnabled = false;
             _fleeTarget.Hide();
         }
@@ -79,62 +96,88 @@ namespace Phantom.EctoBlaster.Scripts
             yield return null;
 
             var muzzle = _blasterTrigger.EctoParticleSystem.transform;
-            Transform target = null;
+            _blasterTrigger.AutomaticTargetValid = () =>
+                CanAimAt(_target, BlastRadius * BlastRadius, out _) && IsMuzzleAimed(muzzle);
             var nextScan = 0f;
+            var nextReplacementScan = 0f;
             while (true)
             {
                 var manager = PhantomManager.Instance;
-                var canAttack = manager != null && (!WaveManaged || manager.DefenseCombatActive);
-                if (canAttack && Time.time >= nextScan)
+                var canAttack = manager != null && manager.CanFireAutomaticTurret;
+                var canAim = false;
+                if (canAttack)
                 {
-                    target = FindTarget(manager);
-                    nextScan = Time.time + scanTime;
+                    var now = Time.time;
+                    if (!ReferenceEquals(_target.Point, null) &&
+                        !CanAimAt(_target, BlastRadius * BlastRadius, out _))
+                    {
+                        _target = default;
+                        // Reacquire immediately after the first loss, but bound rapid losses at occlusion edges.
+                        nextScan = Mathf.Min(nextScan, Mathf.Max(now, nextReplacementScan));
+                        nextReplacementScan = nextScan + 0.08f;
+                    }
+
+                    if (now >= nextScan)
+                    {
+                        _target = FindTarget(manager);
+                        nextScan = now + Mathf.Max(0.02f, scanTime);
+                    }
+                    canAim = _target.IsAlive;
                 }
 
                 var aimed = false;
-                if (canAttack && CanAimAt(target, BlastRadius * BlastRadius, out _))
+                if (canAim)
                 {
-                    RotateToDirection(target.position);
-                    var toTarget = target.position - muzzle.position;
-                    aimed = Vector3.Angle(muzzle.forward, toTarget) <= 5f &&
-                        !Physics.Linecast(muzzle.position, target.position, NavMeshConstants.SceneMeshLayerMask,
-                            QueryTriggerInteraction.Ignore);
+                    var point = _target.Point.position;
+                    RotateToDirection(point);
+                    aimed = IsMuzzleAimed(muzzle);
                 }
                 _blasterTrigger.AutomaticEnabled = aimed;
                 yield return null;
             }
         }
 
-        private Transform FindTarget(PhantomManager manager)
+        private bool IsMuzzleAimed(Transform muzzle)
         {
-            Transform target = null;
+            var point = _target.Point.position;
+            return Vector3.Angle(muzzle.forward, point - muzzle.position) <= 5f &&
+                !Physics.Linecast(muzzle.position, point, NavMeshConstants.SceneMeshLayerMask,
+                    QueryTriggerInteraction.Ignore);
+        }
+
+        private AimTarget FindTarget(PhantomManager manager)
+        {
+            AimTarget target = default;
             var closestDistanceSquared = BlastRadius * BlastRadius;
             foreach (var phantom in manager.ActivePhantoms)
-                if (phantom != null) Consider(phantom.HeadTarget);
+                if (phantom != null) Consider(phantom.HeadTarget, phantom);
             if (WaveManaged)
             {
                 foreach (var phanto in manager.ActivePhantos)
-                    if (phanto != null && phanto.CanBeTargeted) Consider(phanto.transform);
+                    if (phanto != null) Consider(phanto.transform, phanto);
             }
             else if (manager.Phanto != null)
             {
-                Consider(manager.Phanto.transform);
+                Consider(manager.Phanto.transform, manager.Phanto);
             }
             return target;
 
-            void Consider(Transform candidate)
+            void Consider(Transform point, Component owner)
             {
+                if (!owner.TryGetComponent<global::Phanto.Enemy>(out var enemy)) return;
+                var candidate = new AimTarget(point, enemy);
                 if (!CanAimAt(candidate, closestDistanceSquared, out var distanceSquared)) return;
                 closestDistanceSquared = distanceSquared;
                 target = candidate;
             }
         }
 
-        private bool CanAimAt(Transform target, float maxDistanceSquared, out float distanceSquared)
+        private bool CanAimAt(AimTarget candidate, float maxDistanceSquared, out float distanceSquared)
         {
             distanceSquared = 0f;
-            if (target == null || !target.gameObject.activeInHierarchy) return false;
+            if (!candidate.IsAlive) return false;
 
+            var target = candidate.Point;
             distanceSquared = (target.position - baseTransform.position).sqrMagnitude;
             if (distanceSquared > maxDistanceSquared) return false;
             var direction = target.position - pitchTransform.position;

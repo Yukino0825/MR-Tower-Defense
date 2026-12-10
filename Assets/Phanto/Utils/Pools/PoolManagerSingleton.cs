@@ -15,6 +15,11 @@ namespace Phanto
         [Tooltip("The list of possible goo  prefabs.")]
         [SerializeField] private GameObject[] gooPrefabs;
 
+        [SerializeField, Tooltip("Allow legacy surface goo deposits in the formal GameScene.")]
+        private bool enableSceneGooInDefense;
+
+        public bool SceneGooEnabled => gameObject.scene.name != "GameScene" || enableSceneGooInDefense;
+
         private PoolManagerComponent poolManagerComponent;
         public PoolManager<GameObject, Pool<GameObject>> poolManager => poolManagerComponent.poolManager;
 
@@ -84,8 +89,14 @@ namespace Phanto
 
         public GameObject StartGoo(Vector3 pos, Quaternion rot)
         {
+            if (!SceneGooEnabled) return null;
             var index = Random.Range(0, gooPrefabs.Length);
-            return PoolManagerSingleton.Instance.Create(gooPrefabs[index], pos, rot);
+            return Create(gooPrefabs[index], pos, rot);
+        }
+
+        public void StartGoo(GameObject prefab, Vector3 pos, Quaternion rot)
+        {
+            if (SceneGooEnabled) Create(prefab, pos, rot);
         }
     }
 }

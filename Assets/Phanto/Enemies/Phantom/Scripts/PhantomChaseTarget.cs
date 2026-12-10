@@ -76,7 +76,7 @@ public class PhantomChaseTarget : PhantomTarget
 
     public override void TakeDamage(float f)
     {
-        PoolManagerSingleton.Instance.Create(gooPrefab, Position, Quaternion.LookRotation(Vector3.up));
+        PoolManagerSingleton.Instance.StartGoo(gooPrefab, Position, Quaternion.LookRotation(Vector3.up));
         Hide();
     }
 
