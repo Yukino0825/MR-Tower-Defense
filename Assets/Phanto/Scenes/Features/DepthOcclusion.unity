@@ -821,10 +821,6 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5251702753280430205, guid: 3cfa20e58676d4e6bbc91111fb9425f7, type: 3}
-      propertyPath: sceneJson
-      value:
-      objectReference: {fileID: 4900000, guid: 80f6e87e08fc1324384c9f3527b48ea6, type: 3}
-    - target: {fileID: 5251702753280430205, guid: 3cfa20e58676d4e6bbc91111fb9425f7, type: 3}
       propertyPath: MRUKPrefab
       value:
       objectReference: {fileID: 7975624704001582530, guid: 5195793fee703ca4981afb1023bb9f39, type: 3}
@@ -852,14 +848,6 @@ PrefabInstance:
       propertyPath: staticMeshPrefabs.Array.size
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5251702753280430205, guid: 3cfa20e58676d4e6bbc91111fb9425f7, type: 3}
-      propertyPath: 'staticMeshPrefabs.Array.data[0]'
-      value:
-      objectReference: {fileID: 5573095153157919297, guid: 3d57813a04826c1429c49df9e81abc52, type: 3}
-    - target: {fileID: 5251702753280430205, guid: 3cfa20e58676d4e6bbc91111fb9425f7, type: 3}
-      propertyPath: 'staticMeshPrefabs.Array.data[1]'
-      value:
-      objectReference: {fileID: 7073015037563316502, guid: ec5d8cac65645034daac13546f985dca, type: 3}
     - target: {fileID: 7973531395778442178, guid: 3cfa20e58676d4e6bbc91111fb9425f7, type: 3}
       propertyPath: m_Name
       value: SceneDataLoader
