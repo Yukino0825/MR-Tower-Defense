@@ -178,7 +178,7 @@ namespace Phantom
         }
 
         internal void ApplyParticleHits(GameObject other, List<ParticleCollisionEvent> hits, int count,
-            float damageMultiplier = 1f)
+            float damageMultiplier = 1f, bool logProjectileHit = false)
         {
             if (count == 0) return;
 
@@ -211,10 +211,10 @@ namespace Phantom
             avgPCNormal /= count;
             accumulatedDamage *= damageMultiplier;
 
-            var previousHealth = e.Health;
+            var previousHealth = logProjectileHit ? e.Health : 0f;
             foreach (var damageable in _damageables)
                 damageable.TakeDamage(accumulatedDamage, avgPCIntersection, avgPCNormal, other);
-            if (PolterblastTrigger.TryGetPolterblaster(other, out _))
+            if (logProjectileHit)
                 PolterblastTrigger.LogProjectileHit(other, e, count, previousHealth);
 
             if (!isEctoBlaster)

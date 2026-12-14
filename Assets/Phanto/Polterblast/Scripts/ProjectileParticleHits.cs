@@ -21,7 +21,9 @@ internal sealed class ProjectileParticleHits : MonoBehaviour
         if (count == 0) return;
 
         var damageMultiplier = weapon.ProjectileDamageMultiplier;
-        if (phanto != null) phanto.ApplyParticleHits(gameObject, _hits, count, damageMultiplier);
-        else phantom.ApplyParticleHits(gameObject, _hits, count, damageMultiplier);
+        if (phanto != null)
+            phanto.ApplyParticleHits(gameObject, _hits, count, damageMultiplier, weapon.LogsProjectileHits);
+        else
+            phantom.ApplyParticleHits(gameObject, _hits, count, damageMultiplier, weapon.LogsProjectileHits);
     }
 }

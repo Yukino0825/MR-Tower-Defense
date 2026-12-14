@@ -150,21 +150,20 @@ namespace Phantom.EctoBlaster.Scripts
             AimTarget target = default;
             var closestDistanceSquared = BlastRadius * BlastRadius;
             foreach (var phantom in manager.ActivePhantoms)
-                if (phantom != null) Consider(phantom.HeadTarget, phantom);
+                if (phantom != null) Consider(phantom.HeadTarget, phantom.CombatEnemy);
             if (WaveManaged)
             {
                 foreach (var phanto in manager.ActivePhantos)
-                    if (phanto != null) Consider(phanto.transform, phanto);
+                    if (phanto != null) Consider(phanto.transform, phanto.CombatEnemy);
             }
             else if (manager.Phanto != null)
             {
-                Consider(manager.Phanto.transform, manager.Phanto);
+                Consider(manager.Phanto.transform, manager.Phanto.CombatEnemy);
             }
             return target;
 
-            void Consider(Transform point, Component owner)
+            void Consider(Transform point, global::Phanto.Enemy enemy)
             {
-                if (!owner.TryGetComponent<global::Phanto.Enemy>(out var enemy)) return;
                 var candidate = new AimTarget(point, enemy);
                 if (!CanAimAt(candidate, closestDistanceSquared, out var distanceSquared)) return;
                 closestDistanceSquared = distanceSquared;

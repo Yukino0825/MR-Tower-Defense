@@ -368,7 +368,7 @@ namespace Phantom
             _healingBar.raycastTarget = false;
 
             var settings = _match.DefenseHealing;
-            CreateText(section, "Amount", $"回復 +{settings.Amount:0.##} HP", new Vector2(110f, 9f),
+            CreateText(section, "Amount", $"最多回復 +{settings.Amount:0.##} HP", new Vector2(110f, 9f),
                 new Vector2(310f, 36f), 31f).color = HealingGreen;
             CreateText(section, "Price", $"消費 {settings.Cost} 點", new Vector2(110f, -40f),
                 new Vector2(310f, 36f), 31f).color = new Color32(255, 211, 91, 255);

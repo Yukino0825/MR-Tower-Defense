@@ -80,6 +80,7 @@ namespace Phantom
         private NavMeshPathStatus? _pathStatus;
 
         private PhantomBehaviour _phantomBehaviour;
+        internal global::Phanto.Enemy CombatEnemy { get; private set; }
 
         private IPhantomManager _phantomManager;
         private Transform _transform;
@@ -116,6 +117,7 @@ namespace Phantom
             navMeshAgent.autoTraverseOffMeshLink = false;
 
             _phantomBehaviour = GetComponent<PhantomBehaviour>();
+            CombatEnemy = GetComponent<global::Phanto.Enemy>();
         }
 
         private void Start()
@@ -317,7 +319,14 @@ namespace Phantom
             _debugStart = _transform.position;
             _debugEnd = destination;
 
+#if UNITY_EDITOR
             _pathCornerCount = navMeshAgent.path.GetCornersNonAlloc(_pathCorners);
+#else
+            // Only partial-path recovery and optional debug drawing need a managed path copy.
+            _pathCornerCount = _pathStatus == NavMeshPathStatus.PathPartial || DebugDrawManager.DebugDraw
+                ? navMeshAgent.path.GetCornersNonAlloc(_pathCorners)
+                : 0;
+#endif
 
             switch (_pathStatus.Value)
             {

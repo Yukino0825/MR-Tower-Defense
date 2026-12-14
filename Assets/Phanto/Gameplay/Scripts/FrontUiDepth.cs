@@ -22,7 +22,9 @@ internal static class FrontUiDepth
         var head = panel.parent;
         var depth = CameraPlaneDistance(head != null ? head.forward.y : 0f);
         var scale = depth / originalDepth;
-        panel.localPosition = new Vector3(0f, originalHeight * scale, depth);
-        panel.localScale = Vector3.one * (originalScale * scale);
+        var position = new Vector3(0f, originalHeight * scale, depth);
+        var localScale = Vector3.one * (originalScale * scale);
+        if (!panel.localPosition.Equals(position)) panel.localPosition = position;
+        if (!panel.localScale.Equals(localScale)) panel.localScale = localScale;
     }
 }

@@ -39,6 +39,8 @@ public class PolterblastTrigger : MonoBehaviour
     [SerializeField] private ParticleSystem ectoParticleSystem;
     [SerializeField] private Material bulletMaterial;
     [SerializeField] private bool automaticEnabled;
+    [SerializeField, Tooltip("Log each projectile hit batch for damage diagnostics.")]
+    private bool logProjectileHits;
 
     [SerializeField] private OVRInput.RawButton triggerButton;
     [SerializeField, Min(0f)] private float playerDamageMultiplier = 2.00f;
@@ -88,6 +90,7 @@ public class PolterblastTrigger : MonoBehaviour
 
     internal bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
     internal float ProjectileDamageMultiplier => _effectiveDamageMultiplier;
+    internal bool LogsProjectileHits => logProjectileHits;
 
     internal static void LogProjectileHit(GameObject source, Enemy target, int hitCount, float previousHealth)
     {

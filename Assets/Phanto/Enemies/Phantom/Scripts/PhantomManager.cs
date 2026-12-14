@@ -697,7 +697,7 @@ namespace Phantom
                 _activePhantos.Add(instance);
                 instance.SpawnForDefense(crystal, phantoHealthMultiplier,
                     _waveChangeManager != null ? _waveChangeManager.PhantoAppearancePrefab : null);
-                instance.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: true);
+                instance.CombatEnemy.BeginScoredSpawn(this, _scoreWriter, flying: true);
             }
             Debug.Log($"[DefenseWave] Wave {settingsManager.Wave + 1}: Phanto {_activePhantos.Count}/{_originCrystals.Count}.");
         }
@@ -1613,8 +1613,9 @@ namespace Phantom
         private void PositionRightHandHud(Transform head)
         {
             var card = _rightHandHud.transform;
-            card.localPosition = rightHandHudOffset;
-            card.localScale = Vector3.one * rightHandHudScale;
+            var scale = Vector3.one * rightHandHudScale;
+            if (!card.localPosition.Equals(rightHandHudOffset)) card.localPosition = rightHandHudOffset;
+            if (!card.localScale.Equals(scale)) card.localScale = scale;
             var awayFromEye = card.position - head.position;
             var facing = Vector3.Cross(awayFromEye, head.up).sqrMagnitude > 0.0001f
                 ? Quaternion.LookRotation(awayFromEye, head.up)
@@ -2398,7 +2399,7 @@ namespace Phantom
             phantom.Respawn(crystal.Position);
             phantom.SetOriginCrystal(crystal);
             if (UsesDefenseCrystal)
-                phantom.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: false);
+                phantom.CombatEnemy.BeginScoredSpawn(this, _scoreWriter, flying: false);
 
             _activePhantoms.Add(phantom);
 
