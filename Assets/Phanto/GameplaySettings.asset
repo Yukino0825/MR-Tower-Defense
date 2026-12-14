@@ -17,7 +17,7 @@ MonoBehaviour:
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 1 波
-      WaveObjective: 用靈液持續噴射，直到擊退 Phanto
+      WaveObjective: 用靈液持續噴射，直到擊退飛行怨靈
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0
     phantoSetting:
@@ -107,7 +107,7 @@ MonoBehaviour:
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 3 波
-      WaveObjective: 用靈液持續噴射，直到擊退 Phanto，並留意幻影
+      WaveObjective: 用靈液持續噴射，直到擊退飛行怨靈，並留意幽影侵略者
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0
     phantoSetting:
@@ -197,7 +197,7 @@ MonoBehaviour:
     guiSettings:
       isEnabled: 1
       WaveTitle: 最終波
-      WaveObjective: 擊退 Phanto！
+      WaveObjective: 擊退飛行怨靈！
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0
     phantoSetting:

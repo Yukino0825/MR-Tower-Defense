@@ -1265,7 +1265,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Smokies \u751F\u547D\u503C"
+  m_text: "幽影侵略者 \u751F\u547D\u503C"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}

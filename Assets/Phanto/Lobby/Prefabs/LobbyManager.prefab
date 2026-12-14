@@ -276,6 +276,7 @@ MonoBehaviour:
   RescanButton: 805306368
   uiHaptics: {fileID: 11400000, guid: a7ef0db33f71f704f8309f69667f63a1, type: 2}
   startupCover: {fileID: 2800000, guid: 3da1cc35b51c433397f33060fd6ce044, type: 3}
+  flyingWraithInfoCard: {fileID: 2800000, guid: a1e7323099594dacb1a7ec1a399a0d83, type: 3}
   startupFont: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   gameRulesPrefab: {fileID: 862779744930300093, guid: e33285f5bac198944b5d08578fb5967b, type: 3}
   gameWaveSettings: {fileID: 11400000, guid: 584973a8f87774b4992f3d83fd5ff30a, type: 2}
@@ -1617,11 +1618,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3530209331200107538, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_text
-      value: 按右扳機進入遊戲
+      value: 按右扳機確認房間
       objectReference: {fileID: 0}
     - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_text
-      value: "<size=30><b>遊戲說明</b></size>\n綠色據點守滿五波即獲勝，HP 歸零即失敗。\n<b>操作</b>\n右手 A：瞄準合法地面放據點；右扳機：射擊\n左手 X：切換砲台放置；左扳機：放置\n<b>點數與商店</b>\n玩家或砲台擊殺：地面 10 點、空中 50 點。\n守完每波領生存獎勵；準備時按右手 B 開關商店。\n右手光線瞄準、右扳機購買；戰鬥時關閉。\n武器、砲台皆可升級傷害與射速（最高 Lv.4）。\n花 100 點最多回復 100 HP，升級與回復跨波保留。\n<b>結算</b>\n勝敗皆有統計及總分榜；消費不減累計總分。"
+      value: 遊戲說明
       objectReference: {fileID: 0}
     - target: {fileID: 5073968392854921143, guid: d41d030dde1c18646836b9675ad54311, type: 3}
       propertyPath: m_enableAutoSizing

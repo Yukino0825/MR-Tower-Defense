@@ -59,8 +59,8 @@ namespace Phantom
             Line(34, 284, 612);
 
             Stat(0, "完成波次", $"{result.CompletedWaves} / {result.TotalWaves}");
-            Stat(1, "地面敵人擊殺", Number(result.GroundEnemyKills));
-            Stat(2, "空中敵人擊殺", Number(result.FlyingEnemyKills));
+            Stat(1, "幽影侵略者擊殺", Number(result.GroundEnemyKills));
+            Stat(2, "飛行怨靈擊殺", Number(result.FlyingEnemyKills));
             Stat(3, "擊殺獎勵", Number(result.KillRewardPoints));
             Stat(4, "生存獎勵", Number(result.WaveRewardPoints));
             Stat(5, "已消費點數", Number(result.TotalSpentPoints));

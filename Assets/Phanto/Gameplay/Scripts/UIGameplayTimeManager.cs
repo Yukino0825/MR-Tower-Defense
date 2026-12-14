@@ -11,9 +11,9 @@ using UnityEngine;
 public class UIGameplayTimeManager : MonoBehaviour
 {
     private const string HIGHSCORE_KEY = "PHANTO_HIGH_SCORE_";
-    private const string TIMED_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_SCORE_";
+    private const string TIMED_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_90S_SCORE_";
+    private const string LEGACY_TIMED_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_SCORE_";
     private const string TEST_HIGHSCORE_KEY = "PHANTO_TIMED_DEFENSE_TEST_SCORE_";
-    private const float FORMAL_COMBAT_SECONDS = 180f;
     private const int MAX_HIGHSCORE = 3;
     private float[] bestTimes = { 300, 600, 900, 1100 };
     private float endTime;
@@ -30,9 +30,12 @@ public class UIGameplayTimeManager : MonoBehaviour
         if (timedDefense)
         {
             var waveManager = FindFirstObjectByType<Phantom.PhantomManager>();
-            _rankingKey = waveManager != null && waveManager.CombatSeconds == FORMAL_COMBAT_SECONDS
-                ? TIMED_HIGHSCORE_KEY
-                : TEST_HIGHSCORE_KEY;
+            _rankingKey = waveManager?.CombatSeconds switch
+            {
+                Phantom.PhantomManager.FormalCombatSeconds => TIMED_HIGHSCORE_KEY,
+                180f => LEGACY_TIMED_HIGHSCORE_KEY,
+                _ => TEST_HIGHSCORE_KEY
+            };
             bestTimes[MAX_HIGHSCORE] = float.MaxValue;
         }
 

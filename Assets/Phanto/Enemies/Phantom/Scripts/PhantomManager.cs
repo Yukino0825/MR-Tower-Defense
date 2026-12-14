@@ -82,8 +82,10 @@ namespace Phantom
         [SerializeField] protected GameplaySettingsManager settingsManager;
 
         [Header("Timed defense waves")]
-        [SerializeField, Min(1f)] private float combatSeconds = 30f;
-        [SerializeField, Min(0f)] private float preparationSeconds = 30f;
+        internal const float FormalCombatSeconds = 90f;
+        internal const float DefaultPreparationSeconds = 30f;
+        [SerializeField, Min(1f)] private float combatSeconds = FormalCombatSeconds;
+        [SerializeField, Min(0f)] private float preparationSeconds = DefaultPreparationSeconds;
         [SerializeField, Min(0)] private int initialTurretLimit = 3;
         [SerializeField, Min(0)] private int turretsPerWave = 1;
         [SerializeField, Min(1)] private int initialRedCrystalCount = 1;
@@ -95,6 +97,9 @@ namespace Phantom
         [SerializeField, Min(1)] private int fallbackPhantomMaxAlive = 4;
         [SerializeField, Min(0.1f)] private float minRedCrystalDefenseDistance = 0.65f;
         [SerializeField, Min(0.1f)] private float minRedCrystalSpacing = 0.6f;
+        [SerializeField, Min(0f), Tooltip("Preferred horizontal separation from the defense crystal, in metres.")]
+        private float minEnemyCrystalDistance = 2f;
+        [SerializeField] private bool logEnemyCrystalPlacement;
 
         [Header("Match score")]
         [SerializeField, Min(0)] private int groundKillReward = 10;
@@ -190,6 +195,7 @@ namespace Phantom
         internal int ScoreWaveNumber => settingsManager.Wave + 1;
         internal bool IsGameEnded => _gameEnded;
         internal float CombatSeconds => combatSeconds;
+        internal float PreparationSeconds => preparationSeconds;
         public bool DefenseCombatActive => _started && !_gameEnded &&
             (!UsesDefenseCrystal || (_defenseWavePhase == DefenseWavePhase.Combat && Time.timeAsDouble < _waveDeadline));
         public UpgradeShopUI UpgradeShop => _upgradeShop;
@@ -426,7 +432,7 @@ namespace Phantom
                 RefreshDefenseEquipment();
                 Debug.Log($"[GameEnd] fresh run: ended={_gameEnded}, wave=1, HP={_defenseHealth:F0}, " +
                           $"firstWaveTurretLimit={initialTurretLimit}, placement={_waveTurretPlacementEnabled}.", this);
-                _defenseWaveRoutine = StartCoroutine(RunDefenseWaves());
+                _defenseWaveRoutine = StartCoroutine(RunDefenseWaves(approachPoints));
                 yield break;
             }
 
@@ -522,7 +528,7 @@ namespace Phantom
             if (_roomLoader != null) _roomLoader.CancelRoomLoad();
         }
 
-        private IEnumerator RunDefenseWaves()
+        private IEnumerator RunDefenseWaves(List<Vector3> approachPoints)
         {
             var totalWaves = settingsManager.gameplaySettings.MaxWaves;
             _waveChangeManager?.StartWaveMusic();
@@ -534,7 +540,7 @@ namespace Phantom
                 // Keep the existing crystal-spawn ground AI behavior. Victory uses the timer.
                 WinCondition = GameplaySettings.WinCondition.DefeatAllPhantoms;
                 var redCrystalTarget = Mathf.Min(initialRedCrystalCount + waveIndex * redCrystalsPerWave, maxRedCrystals);
-                while (!TryPlaceWaveCrystals(redCrystalTarget))
+                while (!TryPlaceWaveCrystals(redCrystalTarget, approachPoints))
                 {
                     _defenseWavePhase = DefenseWavePhase.Waiting;
                     LogWaveState("wait", "red-crystal placement", _originCrystals.Count);
@@ -628,54 +634,131 @@ namespace Phantom
             if (_defenseWavePhase == DefenseWavePhase.Combat) _combatDeadlineFrame = Time.frameCount;
         }
 
-        private bool TryPlaceWaveCrystals(int targetCount)
+        private bool TryPlaceWaveCrystals(int targetCount, List<Vector3> approachPoints)
         {
             const int sampleBudget = 96;
             var floor = _sceneRoom.FloorAnchor;
             var ceiling = _sceneRoom.CeilingAnchor.transform;
             var ceilingPlane = new Plane(ceiling.forward, ceiling.position);
             var destination = _tableCrystalInstance.Position;
+            var minimum = Mathf.Max(0f, minEnemyCrystalDistance);
+            var minimumSquared = minimum * minimum;
+            var hardClearanceSquared = minRedCrystalDefenseDistance * minRedCrystalDefenseDistance;
+            var spacingSquared = minRedCrystalSpacing * minRedCrystalSpacing;
             var triangles = _navMeshGenerator.GetRoomFloorTriangles();
             triangles.Shuffle();
             var path = new NavMeshPath();
+            var seen = new HashSet<Vector3>();
+            var fallback = new List<(Vector3 Position, float DistanceSquared)>();
 
-            bool TryPlace(Vector3 candidate, float snapDistance)
+            void LogRejection(Vector3 point, float distanceSquared, string reason)
             {
-                if (!NavMesh.SamplePosition(candidate, out var hit, snapDistance, FloorAreaMask))
-                    return false;
+                if (!logEnemyCrystalPlacement) return;
+                Debug.Log($"[EnemyCrystalPlacement] defense={destination:F2}; candidate={point:F2}; " +
+                          $"horizontal={Mathf.Sqrt(distanceSquared):F2}m; minimum={minimum:F2}m; {reason}.", this);
+            }
 
-                var point = hit.position;
+            void TrySpawn(Vector3 point, float distanceSquared, bool useFallback)
+            {
+                foreach (var crystal in _originCrystals)
+                {
+                    if ((crystal.Position - point).sqrMagnitude >= spacingSquared) continue;
+                    LogRejection(point, distanceSquared, "too close to another enemy crystal");
+                    return;
+                }
                 var local = floor.transform.InverseTransformPoint(point);
-                if (Vector3.Distance(point, destination) < minRedCrystalDefenseDistance ||
-                    _originCrystals.Any(crystal => Vector3.Distance(crystal.Position, point) < minRedCrystalSpacing) ||
-                    !IsOpenRedCrystalFloorPoint(point, local, floor, ceilingPlane) ||
-                    !NavMesh.CalculatePath(point, CrystalNavigationTarget, NavMesh.AllAreas, path) ||
+                if (!IsOpenRedCrystalFloorPoint(point, local, floor, ceilingPlane))
+                {
+                    LogRejection(point, distanceSquared, "outside room, obstructed, or invalid floor clearance");
+                    return;
+                }
+                if (!NavMesh.CalculatePath(point, CrystalNavigationTarget, NavMesh.AllAreas, path) ||
                     path.status != NavMeshPathStatus.PathComplete)
-                    return false;
+                {
+                    LogRejection(point, distanceSquared, "no complete navigation path to defense");
+                    return;
+                }
 
                 SpawnCrystal(point);
-                return true;
+                if (useFallback || logEnemyCrystalPlacement)
+                {
+                    var message = $"[EnemyCrystalPlacement] defense={destination:F2}; selected={point:F2}; " +
+                                  $"horizontal={Mathf.Sqrt(distanceSquared):F2}m; minimum={minimum:F2}m; fallback={useFallback}.";
+                    if (useFallback)
+                        Debug.LogWarning(message + " No remaining valid candidate meets the preferred distance.", this);
+                    else
+                        Debug.Log(message, this);
+                }
+            }
+
+            void Consider(Vector3 candidate, float snapDistance)
+            {
+                if (!NavMesh.SamplePosition(candidate, out var hit, snapDistance, FloorAreaMask))
+                {
+                    LogRejection(candidate, HorizontalCrystalDistanceSquared(candidate, destination), "no floor NavMesh sample");
+                    return;
+                }
+
+                var point = hit.position;
+                if (!seen.Add(point)) return;
+                var distanceSquared = HorizontalCrystalDistanceSquared(point, destination);
+                if (distanceSquared < hardClearanceSquared)
+                {
+                    LogRejection(point, distanceSquared, "inside defense crystal clearance");
+                    return;
+                }
+                if (distanceSquared < minimumSquared)
+                {
+                    fallback.Add((point, distanceSquared));
+                    LogRejection(point, distanceSquared, "below preferred distance; deferred to fallback");
+                    return;
+                }
+
+                TrySpawn(point, distanceSquared, useFallback: false);
             }
 
             for (var i = 0; triangles.Count > 0 && i < sampleBudget && _originCrystals.Count < targetCount; i++)
-                TryPlace(triangles[i % triangles.Count].GetRandomPoint(), 0.12f);
+                Consider(triangles[i % triangles.Count].GetRandomPoint(), 0.12f);
 
             foreach (var corner in floor.PlaneBoundary2D)
             {
                 if (_originCrystals.Count >= targetCount) break;
-                TryPlace(floor.transform.TransformPoint(corner), 1f);
+                Consider(floor.transform.TransformPoint(corner), 1f);
             }
 
-            // Keep random placement primary. Revalidate the known reachable start if sampling found none.
-            if (_originCrystals.Count == 0 && _defenseVerifiedSpawnPoint is Vector3 verifiedStart)
-                TryPlace(verifiedStart, 0.12f);
+            // Reuse the existing room-wide candidate list before allowing any closer spawn.
+            foreach (var point in approachPoints)
+            {
+                if (_originCrystals.Count >= targetCount) break;
+                Consider(point, 0.12f);
+            }
+            if (_originCrystals.Count < targetCount && _defenseVerifiedSpawnPoint is Vector3 verifiedStart)
+                Consider(verifiedStart, 0.12f);
+
+            if (_originCrystals.Count < targetCount)
+            {
+                // Validate closest-to-threshold points first so the farthest legal point wins.
+                fallback.Sort((a, b) => b.DistanceSquared.CompareTo(a.DistanceSquared));
+                foreach (var candidate in fallback)
+                {
+                    if (_originCrystals.Count >= targetCount) break;
+                    TrySpawn(candidate.Position, candidate.DistanceSquared, useFallback: true);
+                }
+            }
 
             var message = $"[DefenseWave] Wave {settingsManager.Wave + 1}: red crystals {_originCrystals.Count}/{targetCount}.";
             if (_originCrystals.Count < targetCount)
-                Debug.LogWarning(message + " No more points passed room, clearance, spacing and path checks.", this);
+                Debug.LogWarning(message + $" Checked {seen.Count} unique snapped positions; " +
+                                 "no more candidates passed room, clearance, spacing and complete path checks.", this);
             else
                 Debug.Log(message, this);
             return _originCrystals.Count > 0;
+        }
+
+        private static float HorizontalCrystalDistanceSquared(Vector3 point, Vector3 destination)
+        {
+            var delta = point - destination;
+            return delta.x * delta.x + delta.z * delta.z;
         }
 
         private void SpawnDefensePhantos()

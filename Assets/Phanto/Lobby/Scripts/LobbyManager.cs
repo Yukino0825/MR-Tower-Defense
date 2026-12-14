@@ -37,6 +37,7 @@ public class LobbyManager : MonoBehaviour
 
     [SerializeField] private HapticCollection uiHaptics;
     [SerializeField] private Texture2D startupCover;
+    [SerializeField] private Texture2D flyingWraithInfoCard;
     [SerializeField] private TMP_FontAsset startupFont;
     [SerializeField] private Phantom.PhantomManager gameRulesPrefab;
     [SerializeField] private GameplaySettings gameWaveSettings;
@@ -119,20 +120,37 @@ public class LobbyManager : MonoBehaviour
             ? gameRulesPrefab.ConfiguredDefenseHealing
             : new Phantom.DefenseHealingSettings(true, 100, 100f);
         _guide = new LobbyGameGuide(gameWaveSettings != null ? gameWaveSettings.MaxWaves : 5,
+            gameRulesPrefab != null ? gameRulesPrefab.PreparationSeconds : Phantom.PhantomManager.DefaultPreparationSeconds,
+            gameRulesPrefab != null ? gameRulesPrefab.CombatSeconds : Phantom.PhantomManager.FormalCombatSeconds,
             Phantom.PhantomManager.MaxUpgradeLevel,
             gameRulesPrefab != null ? gameRulesPrefab.ConfiguredGroundKillReward : 10,
             gameRulesPrefab != null ? gameRulesPrefab.ConfiguredFlyingKillReward : 50,
             healing.IsAvailable, healing.Cost, healing.Amount);
 
         var rules = InstructionsPrefab.transform.Find("Instructions/Modal/Instructions")?.GetComponent<TMP_Text>();
-        if (rules != null) rules.text = _guide.RoomCardText;
+        if (rules != null) _guide.BuildRoomCard(rules, flyingWraithInfoCard);
     }
 
-    private static void StyleCardHint(Canvas canvas)
+    private static void StyleCardHint(Canvas canvas, Canvas layoutSource = null)
     {
-        var button = canvas.transform.Find("Modal/button");
+        var button = canvas.transform.Find("Modal/button") as RectTransform;
         var label = button != null ? button.Find("text")?.GetComponent<TMP_Text>() : null;
         if (label == null) return;
+
+        if (layoutSource != null &&
+            layoutSource.transform.Find("Modal/button") is RectTransform sourceButton &&
+            sourceButton.Find("text") is RectTransform sourceLabel)
+        {
+            button.anchorMin = sourceButton.anchorMin;
+            button.anchorMax = sourceButton.anchorMax;
+            button.pivot = sourceButton.pivot;
+            button.anchoredPosition3D = sourceButton.anchoredPosition3D;
+            button.sizeDelta = sourceButton.sizeDelta;
+            button.localScale = sourceButton.localScale;
+            label.rectTransform.anchoredPosition3D = sourceLabel.anchoredPosition3D;
+            label.rectTransform.localScale = sourceLabel.localScale;
+        }
+
         label.enableAutoSizing = false;
         label.fontSize = 26f;
         label.color = Color.white;
@@ -524,8 +542,8 @@ public class LobbyManager : MonoBehaviour
         PermissionDontAskAgain.SetActive(false);
         NoSceneModelParent.SetActive(false);
         PositionRoomSetupCards(pose);
-        StyleCardHint(firstCanvas);
         StyleCardHint(secondCanvas);
+        StyleCardHint(firstCanvas, secondCanvas);
         MRForegroundUI.Apply(InstructionsPrefab);
         firstCanvas.enabled = true;
         secondCanvas.enabled = true;
