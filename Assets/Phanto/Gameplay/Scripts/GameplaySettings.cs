@@ -15,6 +15,9 @@ public class GameplaySettings : ScriptableObject
     [SerializeField]
     private List<WaveSettings> waveSettings;
 
+    [SerializeField, Min(0), Tooltip("Spendable points granted once per timed-defense match. Excluded from score.")]
+    private int initialDefensePoints;
+
     [SerializeField, Tooltip("Use the timed-defense balance profiles in GameScene.")]
     private bool useDefenseBalanceV1;
     [SerializeField, Min(0f), Tooltip("Timed-defense hand weapon hit scale against Phantom.")]
@@ -58,6 +61,7 @@ public class GameplaySettings : ScriptableObject
 
     public WaveSettings CurrentWave => waveSettings[_manager.Wave];
 
+    internal int InitialDefensePoints => initialDefensePoints;
     public int MaxWaves => waveSettings.Count;
 
     public enum WinCondition

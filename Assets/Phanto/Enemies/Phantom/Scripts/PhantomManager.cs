@@ -391,7 +391,8 @@ namespace Phantom
                 DefenseHealing = ConfiguredDefenseHealing;
                 _canRankMatch = !SimulatesShopUpgrades && !excludeMatchFromLeaderboard;
                 _scoreWriter = new ScoreManager.MatchWriter(groundKillReward, flyingKillReward, waveSurvivalRewards,
-                    logScoreChanges ? message => Debug.Log(message, this) : null);
+                    logScoreChanges ? message => Debug.Log(message, this) : null,
+                    initialPoints: settingsManager.gameplaySettings.InitialDefensePoints);
                 _formalUpgrades = new ShopUpgradeTransactions(_scoreWriter, weaponDamagePrices, weaponFireRatePrices,
                     turretDamagePrices, turretFireRatePrices);
                 ClearSceneGoo();
@@ -1894,7 +1895,8 @@ namespace Phantom
                 System.DateTimeOffset.UtcNow, _scoreRuleset);
             if (!Result.HasConsistentScore)
                 Debug.LogError($"[MatchResult] Inconsistent score for {_matchId}: total={Result.TotalScore}, " +
-                               $"available={Result.AvailablePoints}, spent={Result.TotalSpentPoints}, " +
+                               $"initial={Result.InitialPoints}, available={Result.AvailablePoints}, " +
+                               $"spent={Result.TotalSpentPoints}, " +
                                $"kill={Result.KillRewardPoints}, wave={Result.WaveRewardPoints}.", this);
         }
 

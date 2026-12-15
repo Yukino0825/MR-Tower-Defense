@@ -25,9 +25,10 @@ namespace Phantom
         {
             internal ScoreManager Score { get; }
 
-            internal MatchWriter(int groundReward, int flyingReward, int[] waveRewards, Action<string> log)
+            internal MatchWriter(int groundReward, int flyingReward, int[] waveRewards, Action<string> log,
+                int initialPoints = 0)
             {
-                Score = new ScoreManager(groundReward, flyingReward, waveRewards, log);
+                Score = new ScoreManager(groundReward, flyingReward, waveRewards, log, initialPoints);
             }
 
             internal void AwardKill(bool flying, KillSource source, int wave) => Score.AwardKill(flying, source, wave);
@@ -85,6 +86,7 @@ namespace Phantom
         private Action<string> _log;
         private bool _purchaseDebitActive;
 
+        public int InitialPoints { get; }
         public int AvailablePoints { get; private set; }
         public int TotalScore { get; private set; }
         public int TotalSpentPoints { get; private set; }
@@ -98,8 +100,11 @@ namespace Phantom
         public event Action<int, int> OnPointsChanged;
         public event Action<RewardKind, int, int> OnRewardGranted;
 
-        private ScoreManager(int groundReward, int flyingReward, int[] waveRewards, Action<string> log)
+        private ScoreManager(int groundReward, int flyingReward, int[] waveRewards, Action<string> log,
+            int initialPoints)
         {
+            InitialPoints = Math.Max(0, initialPoints);
+            AvailablePoints = InitialPoints;
             _groundReward = Math.Max(0, groundReward);
             _flyingReward = Math.Max(0, flyingReward);
             _waveRewards = waveRewards == null ? Array.Empty<int>() : (int[])waveRewards.Clone();
@@ -163,10 +168,10 @@ namespace Phantom
         private void LogDuplicateDeath(int wave) =>
             _log?.Invoke($"[Score] Rejected duplicate enemy death in wave {wave}: life already recorded.");
 
-        // Cap the grant before updating any total so the balance and reward breakdown stay consistent.
+        // Keep total spendable funds (initial grant plus earned score) within the integer range.
         private int AddPoints(int reward)
         {
-            var credited = Math.Min(reward, int.MaxValue - TotalScore);
+            var credited = Math.Min(reward, int.MaxValue - InitialPoints - TotalScore);
             TotalScore += credited;
             AvailablePoints += credited;
             return credited;
