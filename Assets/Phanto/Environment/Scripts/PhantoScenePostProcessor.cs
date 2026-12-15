@@ -67,7 +67,8 @@ namespace Phantom.Environment.Scripts
 
         private void OnEnable()
         {
-            SceneBoundsChecker.WorldAligned += OnWorldAligned;
+            if (gameObject.scene.name != "GameScene")
+                SceneBoundsChecker.WorldAligned += OnWorldAligned;
         }
 
         private void OnDisable()
@@ -141,21 +142,26 @@ namespace Phantom.Environment.Scripts
                 return sceneMeshBounds;
             }
 
-            // Wait for world alignment to finish.
+            // A persistent XR rig can replay its previous WorldAligned event
+            // while the new scene enables. Require this load's actual room root.
+            var forGameScene = gameObject.scene.name == "GameScene";
             do
             {
                 yield return null;
-            } while (!_sceneReady);
+            } while (forGameScene ? !SceneBoundsChecker.IsWorldAlignedFor(sceneRoot) : !_sceneReady);
 
+            if (forGameScene) GameSceneLoading.Mark(gameObject.scene, "MRWorldAligned");
             var rooms = sceneRoot.GetComponentsInChildren<MRUKRoom>(true)
                 .Where(SceneDataLoader.HasUsableRoom).ToArray();
 
             if (rooms.Length == 0)
                 throw new InvalidOperationException("No usable MRUK room to post-process.");
 
+            var vertices = new List<Vector3>();
             // Process each room, generate navmesh, modify scene mesh etc.
             foreach (var room in rooms)
             {
+                var meshStarted = Time.realtimeSinceStartupAsDouble;
                 Debug.Log($"Post-processing scene: {room.name}");
 
                 List<MRUKAnchor> sceneMeshes = new();
@@ -174,9 +180,10 @@ namespace Phantom.Environment.Scripts
                     var meshCollider = sceneMeshAnchor.GetComponentInChildren<MeshCollider>();
                     if (mesh != null && mesh.vertexCount > 0 && meshFilter != null && meshCollider != null)
                     {
-                        meshFilter.sharedMesh = mesh;
+                        if (meshFilter.sharedMesh != mesh) meshFilter.sharedMesh = mesh;
                         meshCollider.sharedMesh = mesh;
-                        sceneMeshBounds = GetMeshBounds(meshCollider.transform, mesh.vertices.ToList());
+                        mesh.GetVertices(vertices);
+                        sceneMeshBounds = GetMeshBounds(meshCollider.transform, vertices);
                         sceneMeshes.Add(sceneMeshAnchor);
                         Debug.Log($"[RoomSetup] {room.Anchor.Uuid}: GlobalMesh collider updated, vertices={mesh.vertexCount}.", room);
                     }
@@ -232,7 +239,6 @@ namespace Phantom.Environment.Scripts
 
                         if (semanticClassification.TryGetComponent<MeshFilter>(out var meshFilter))
                         {
-                            var vertices = new List<Vector3>();
                             meshFilter.sharedMesh.GetVertices(vertices);
 
                             sceneMeshBounds = GetMeshBounds(meshFilter.transform, vertices);
@@ -265,6 +271,9 @@ namespace Phantom.Environment.Scripts
                     }
 
                     Physics.SyncTransforms();
+                    if (forGameScene)
+                        GameSceneLoading.Mark(gameObject.scene, $"GlobalMeshReady[{room.GetEntityId()}]", meshStarted);
+                    var navStarted = Time.realtimeSinceStartupAsDouble;
                     PrepareNavmesh(meshTransform, room, sceneMeshBounds, furnitureInScene);
 
                     foreach (var furniture in walkableFurniture)
@@ -287,13 +296,17 @@ namespace Phantom.Environment.Scripts
                     {
                         PrepareTargetableFurniture(furniture, room);
                     }
+                    if (forGameScene)
+                        GameSceneLoading.Mark(gameObject.scene, $"NavMeshBuilt[{room.GetEntityId()}]", navStarted);
                 }
             }
 
             // At this point all furniture is set up and we can validate reachability.
             // Step this enumerator here so validation failures are reported by RunPostProcessing.
+            var validationStarted = Time.realtimeSinceStartupAsDouble;
             var validation = NavMeshBookKeeper.ValidateRooms(rooms);
             while (validation.MoveNext()) yield return validation.Current;
+            if (forGameScene) GameSceneLoading.Mark(gameObject.scene, "NavMeshValidated", validationStarted);
 
             SceneDataProcessed?.Invoke(sceneRoot);
         }

@@ -532,13 +532,15 @@ namespace Phanto
             public override void EnterState(PhantoBehaviour b, IEnemyState<PhantoBehaviour> lastState)
             {
                 b.phanto.PlayDefeatVoice();
-                timeLeft = _goEtherealSettings.castTimePerWave;
+                var gameplay = GameplaySettingsManager.Instance.gameplaySettings;
+                var castTime = gameplay.CurrentDefenseBalance?.flyingReviveSeconds ?? _goEtherealSettings.castTimePerWave;
+                timeLeft = castTime;
                 spinCW = Random.value < 0.5f;
                 b._targetPos = b.e.rigidbody.position;
                 b.e.ResetHealth();
                 if (b.e.isActiveAndEnabled)
                 {
-                    _etherealAnimation = b.e.StartCoroutine(b.phanto.ToggleEthereal(_goEtherealSettings.castTimePerWave));
+                    _etherealAnimation = b.e.StartCoroutine(b.phanto.ToggleEthereal(castTime));
                 }
             }
 
@@ -711,9 +713,8 @@ namespace Phanto
                 b.e.ResetMovementSettings();
                 var t = Mathf.Min(1f,
                     b.e.Health / b.e.MaxHealth + (1f - painTimer / _roamSettings.painTimePerWave));
-                b.e.maxVelocity *= Mathf.Lerp(1f,
-                    _roamSettings.speedScalePerWave,
-                    t);
+                var balance = GameplaySettingsManager.Instance.gameplaySettings.CurrentDefenseBalance;
+                b.e.maxVelocity *= Mathf.Lerp(1f, balance?.flyingRoamSpeedScale ?? _roamSettings.speedScalePerWave, t);
                 if (b.phanto.animator.GetCurrentAnimatorClipInfo(0).Length > 0)
                     if (!b.phanto.animator.GetCurrentAnimatorClipInfo(0)[0].clip.name.Equals(Phanto.HIT))
                         b.phanto.animator.speed = Mathf.Min(1f / t, 4f);

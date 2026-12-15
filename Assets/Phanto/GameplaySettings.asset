@@ -12,8 +12,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7da193a789a0e9f4d97c93332cf9ba88, type: 3}
   m_Name: GameplaySettings
   m_EditorClassIdentifier: 
+  useDefenseBalanceV1: 1
+  defensePlayerPhantomHitScale: 20
+  defensePlayerPhantoDamageScale: 1.5
+  defenseTurretPhantoDamageScale: 0.5
   waveSettings:
   - winCondition: 0
+    defenseBalance:
+      flyingHealth: 35
+      flyingAttackDamage: 20
+      flyingReviveSeconds: 5
+      flyingRoamSpeedScale: 0.5
+      flyingSplashDamage: 0.2
+      groundHealth: 6
+      groundAttackDamage: 5
+      groundSpeed: 0.56
+      groundSpawnInterval: 2
+      groundMaxAlive: 4
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 1 波
@@ -59,6 +74,17 @@ MonoBehaviour:
       RangedAttackDelay: 1.5
       blasterHands: 0
   - winCondition: 1
+    defenseBalance:
+      flyingHealth: 40
+      flyingAttackDamage: 22
+      flyingReviveSeconds: 5
+      flyingRoamSpeedScale: 0.5
+      flyingSplashDamage: 0.2
+      groundHealth: 7
+      groundAttackDamage: 6
+      groundSpeed: 0.56
+      groundSpawnInterval: 1.5
+      groundMaxAlive: 10
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 2 波
@@ -104,6 +130,17 @@ MonoBehaviour:
       RangedAttackDelay: 0.2
       blasterHands: 0
   - winCondition: 0
+    defenseBalance:
+      flyingHealth: 45
+      flyingAttackDamage: 25
+      flyingReviveSeconds: 4
+      flyingRoamSpeedScale: 0.5
+      flyingSplashDamage: 0.2
+      groundHealth: 8
+      groundAttackDamage: 8
+      groundSpeed: 0.56
+      groundSpawnInterval: 1.2
+      groundMaxAlive: 16
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 3 波
@@ -149,6 +186,17 @@ MonoBehaviour:
       RangedAttackDelay: 1.5
       blasterHands: 0
   - winCondition: 1
+    defenseBalance:
+      flyingHealth: 50
+      flyingAttackDamage: 28
+      flyingReviveSeconds: 3
+      flyingRoamSpeedScale: 0.5
+      flyingSplashDamage: 0.2
+      groundHealth: 9
+      groundAttackDamage: 9
+      groundSpeed: 0.56
+      groundSpawnInterval: 1
+      groundMaxAlive: 25
     guiSettings:
       isEnabled: 1
       WaveTitle: 第 4 波
@@ -194,6 +242,17 @@ MonoBehaviour:
       RangedAttackDelay: 0.2
       blasterHands: 0
   - winCondition: 0
+    defenseBalance:
+      flyingHealth: 55
+      flyingAttackDamage: 30
+      flyingReviveSeconds: 3
+      flyingRoamSpeedScale: 0.5
+      flyingSplashDamage: 0.2
+      groundHealth: 10
+      groundAttackDamage: 10
+      groundSpeed: 0.56
+      groundSpawnInterval: 0.8
+      groundMaxAlive: 35
     guiSettings:
       isEnabled: 1
       WaveTitle: 最終波

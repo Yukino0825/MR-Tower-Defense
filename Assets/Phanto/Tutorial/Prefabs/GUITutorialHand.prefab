@@ -3416,6 +3416,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   startDelayTime: 1.5
   welcomeCardArtwork: {fileID: 2800000, guid: 8cbd3fecaa3040bab0a36666f0c28807, type: 3}
+  loadingFont: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   changeDelayTime: 1
   tutorialPages:
   - id: Welcome back

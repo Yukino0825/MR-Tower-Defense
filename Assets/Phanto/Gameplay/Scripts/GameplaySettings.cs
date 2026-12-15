@@ -15,6 +15,15 @@ public class GameplaySettings : ScriptableObject
     [SerializeField]
     private List<WaveSettings> waveSettings;
 
+    [SerializeField, Tooltip("Use the timed-defense balance profiles in GameScene.")]
+    private bool useDefenseBalanceV1;
+    [SerializeField, Min(0f), Tooltip("Timed-defense hand weapon hit scale against Phantom.")]
+    private float defensePlayerPhantomHitScale = 20f;
+    [SerializeField, Min(0f), Tooltip("Timed-defense hand weapon damage scale against Phanto.")]
+    private float defensePlayerPhantoDamageScale = 1.5f;
+    [SerializeField, Min(0f), Tooltip("Timed-defense turret damage scale against Phanto.")]
+    private float defenseTurretPhantoDamageScale = 0.5f;
+
     private GameplaySettingsManager _manager;
 
     // Individual settings list
@@ -24,6 +33,12 @@ public class GameplaySettings : ScriptableObject
 
     // Current settings accessor
     public WaveSettings CurrentWaveSettings => waveSettings[_manager.Wave];
+    internal DefenseWaveBalance CurrentDefenseBalance =>
+        useDefenseBalanceV1 && _manager != null && _manager.gameObject.scene.name == "GameScene"
+            ? CurrentWaveSettings.defenseBalance : null;
+    internal float DefensePlayerPhantomHitScale => defensePlayerPhantomHitScale;
+    internal float DefensePhantoDamageScale(bool turret) =>
+        turret ? defenseTurretPhantoDamageScale : defensePlayerPhantoDamageScale;
     public PhantoSetting CurrentPhantoSetting
     {
         get
@@ -69,6 +84,23 @@ public class GameplaySettings : ScriptableObject
         public GuiSettings guiSettings;
         public PhantoSetting phantoSetting;
         public PhantomSetting phantomSetting;
+        public DefenseWaveBalance defenseBalance = new();
+    }
+
+    [System.Serializable]
+    public sealed class DefenseWaveBalance
+    {
+        [Min(1f), Tooltip("Phanto maximum HP per life.")] public float flyingHealth = 50f;
+        [Min(0f), Tooltip("Damage to the defense crystal per Phanto goo ball hit.")] public float flyingAttackDamage = 30f;
+        [Min(0.01f), Tooltip("Seconds before Phanto reappears at its origin crystal.")] public float flyingReviveSeconds = 3f;
+        [Range(0.01f, 1f), Tooltip("Nominal roam speed scale before the existing flight multiplier and AI reactions.")]
+        public float flyingRoamSpeedScale = 0.5f;
+        [Min(0f), Tooltip("Base damage received by Phanto per valid particle hit.")] public float flyingSplashDamage = 0.20f;
+        [Min(1f), Tooltip("Phantom maximum HP per pooled life.")] public float groundHealth = 8f;
+        [Min(0f), Tooltip("Damage to the defense crystal per Phantom melee hit.")] public float groundAttackDamage = 10f;
+        [Min(0.01f), Tooltip("Effective Phantom NavMesh speed in metres per second.")] public float groundSpeed = 0.56f;
+        [Min(0.02f), Tooltip("Seconds between single-Phantom spawn attempts.")] public float groundSpawnInterval = 2f;
+        [Min(1), Tooltip("Maximum number of simultaneous Phantoms in this wave.")] public int groundMaxAlive = 4;
     }
 
     [MetaCodeSample("Phanto")]

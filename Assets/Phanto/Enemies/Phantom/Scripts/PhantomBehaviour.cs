@@ -100,6 +100,9 @@ namespace Phantom
         public Vector3 HeadPosition => phantomController.HeadPosition;
 
         public PhantomTarget CurrentTarget { get; private set; }
+        internal bool IsAttackingDefense(CrystalChaseTarget target) =>
+            target != null && CurrentTarget == target && curState is DirectAttack && _onGround &&
+            IsInDefenseMeleeRange();
 
         public float MeleeRange => meleeRange;
         public float SpitRange => spitRange;
@@ -178,7 +181,7 @@ namespace Phantom
         }
 
         internal void ApplyParticleHits(GameObject other, List<ParticleCollisionEvent> hits, int count,
-            float damageMultiplier = 1f, bool logProjectileHit = false)
+            float damageMultiplier = 1f, bool logProjectileHit = false, float? playerHitScale = null)
         {
             if (count == 0) return;
 
@@ -199,7 +202,7 @@ namespace Phantom
                 }
                 else
                 {
-                    accumulatedDamage += splashDamage * splashDamageScale;
+                    accumulatedDamage += splashDamage * (playerHitScale ?? splashDamageScale);
                 }
 
                 avgPCNormal += pce.normal;

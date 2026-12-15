@@ -10,7 +10,6 @@ using PhantoUtils;
 using PhantoUtils.VR;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -37,6 +36,9 @@ public class TutorialManager : MonoBehaviour
     private const float OriginalWelcomeCardDepth = 1.2f;
     [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.8f;
     [SerializeField] private Texture2D welcomeCardArtwork;
+    [SerializeField] private TMP_FontAsset loadingFont;
+    [SerializeField, Tooltip("Log unscaled GameScene loading milestones and overlapping work.")]
+    private bool logGameSceneLoading;
 
     private TutorialContinueButton _menuButton;
     private Transform _menuCanvas;
@@ -199,8 +201,10 @@ public class TutorialManager : MonoBehaviour
         if (OVRInput.GetDown(menu.actionButton2, OVRInput.Controller.RTouch) ||
             ApplicationUtils.ReadKeyboardShortcut(ACTION2_KEY))
         {
+            if (!GameSceneLoading.TryBegin(loadingFont, logGameSceneLoading,
+                    "StartInputAccepted")) return;
             BeginTransition(Controller.Right);
-            SceneManager.LoadSceneAsync("GameScene");
+            _menuButton.gameObject.SetActive(false);
         }
         else if (OVRInput.GetDown(menu.actionButton, OVRInput.Controller.LTouch) ||
                  ApplicationUtils.ReadKeyboardShortcut(ACTION_KEY))

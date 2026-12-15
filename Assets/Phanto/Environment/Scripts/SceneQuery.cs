@@ -11,6 +11,7 @@ using PhantoUtils.VR;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Assertions;
+using UnityEngine.SceneManagement;
 using static NavMeshConstants;
 
 [MetaCodeSample("Phanto")]
@@ -713,13 +714,15 @@ public class SceneQuery : MonoBehaviour
     /// </summary>
     /// <param name="point">world space point</param>
     /// <returns></returns>
-    public static MRUKRoom GetRoomContainingPoint(Vector3 point)
+    public static MRUKRoom GetRoomContainingPoint(Vector3 point, Scene? requiredScene = null)
     {
         var minDistance = float.MaxValue;
         MRUKRoom result = null;
 
         foreach (var room in SceneQueries.Keys)
         {
+            if (!IsQueryableRoom(room, requiredScene) || room.CeilingAnchors.Count == 0 ||
+                room.CeilingAnchors[0] == null) continue;
             var distance = DistanceFromRoom(room, point);
 
             if (distance < minDistance)
@@ -738,23 +741,31 @@ public class SceneQuery : MonoBehaviour
     /// <param name="point"></param>
     /// <param name="result"></param>
     /// <returns>true if this point is within a room</returns>
-    public static bool TryGetRoomContainingPoint(Vector3 point, out MRUKRoom result)
+    public static bool TryGetRoomContainingPoint(Vector3 point, out MRUKRoom result,
+        Scene? requiredScene = null)
     {
         foreach (var room in SceneQueries.Keys)
         {
-            var floorTransform = room.FloorAnchor.transform;
+            if (!IsQueryableRoom(room, requiredScene)) continue;
+            var floor = room.FloorAnchors[0];
+            var floorTransform = floor.transform;
             var floorPoint = Vector3.ProjectOnPlane(floorTransform.InverseTransformPoint(point), Vector3.forward);
 
-            if (PointInPolygon2D(room.FloorAnchor.PlaneBoundary2D, floorPoint))
+            if (PointInPolygon2D(floor.PlaneBoundary2D, floorPoint))
             {
                 result = room;
                 return true;
             }
         }
 
-        result = GetRoomContainingPoint(point);
+        result = GetRoomContainingPoint(point, requiredScene);
         return false;
     }
+
+    private static bool IsQueryableRoom(MRUKRoom room, Scene? requiredScene) =>
+        room != null && room.FloorAnchors.Count > 0 && room.FloorAnchors[0] != null &&
+        room.FloorAnchors[0].PlaneBoundary2D != null &&
+        (!requiredScene.HasValue || (room.gameObject.scene == requiredScene.Value && SceneDataLoader.HasUsableRoom(room)));
 
     /// <summary>
     /// Determine if this opening (door, window, etc) connects

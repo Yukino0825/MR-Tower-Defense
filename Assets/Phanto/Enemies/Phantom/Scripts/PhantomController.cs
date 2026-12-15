@@ -95,6 +95,8 @@ namespace Phantom
         public Vector3 Position => _transform.position;
         public Vector3 HeadPosition => head.position;
         internal Transform HeadTarget => head;
+        internal bool IsAttackingDefense(CrystalChaseTarget target) =>
+            _phantomBehaviour != null && _phantomBehaviour.IsAttackingDefense(target);
 
         public GameplaySettings.WinCondition WinCondition => _phantomManager.WinCondition;
         public bool Ready { get; private set; }
@@ -140,11 +142,15 @@ namespace Phantom
 
             if (!_gameplaySettingsReady) yield return new WaitUntil(() => _gameplaySettingsReady);
             // Read each wave's unscaled speed again when a pooled Phantom is enabled.
-            _defaultSpeed = _gameplaySettingsManager.gameplaySettings.CurrentPhantomSetting.Speed;
+            var gameplay = _gameplaySettingsManager.gameplaySettings;
+            var defenseSpeed = gameplay.CurrentDefenseBalance?.groundSpeed;
+            _defaultSpeed = defenseSpeed.HasValue
+                ? defenseSpeed.Value / Mathf.Max(0.01f, phantomMoveSpeedMultiplier)
+                : gameplay.CurrentPhantomSetting.Speed;
             _currentSpeed = _defaultSpeed;
             _currentTurnDPS = turnDegreesPerSecond;
-            navMeshAgent.speed = _defaultSpeed * (_phantomManager is PhantomManager { UsesDefenseCrystal: true }
-                ? phantomMoveSpeedMultiplier : 1f);
+            navMeshAgent.speed = defenseSpeed ?? (_defaultSpeed *
+                (_phantomManager is PhantomManager { UsesDefenseCrystal: true } ? phantomMoveSpeedMultiplier : 1f));
         }
 
         private void OnDisable()

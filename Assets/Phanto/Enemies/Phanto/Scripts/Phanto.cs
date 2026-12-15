@@ -105,7 +105,8 @@ namespace Phanto
             var avgPCIntersection = new Vector3();
             var avgPCNormal = new Vector3();
             var sumPCVelocity = new Vector3();
-            var splashDamage = GameplaySettingsManager.Instance.gameplaySettings.CurrentPhantoSetting.splashDamage;
+            var gameplay = GameplaySettingsManager.Instance.gameplaySettings;
+            var splashDamage = gameplay.CurrentDefenseBalance?.flyingSplashDamage ?? gameplay.CurrentPhantoSetting.splashDamage;
 
             for (var i = 0; i < count; i++)
             {
@@ -218,16 +219,19 @@ namespace Phanto
             gameObject.SetActive(visible);
         }
 
-        internal void SpawnForDefense(OriginCrystal origin, float healthMultiplier, ParticleSystem appearance)
+        internal void SpawnForDefense(OriginCrystal origin, float healthMultiplier,
+            GameplaySettings.DefenseWaveBalance balance, ParticleSystem appearance)
         {
             _defenseOrigin = origin;
             // An inactive clone can enter here before Awake; later spawns reuse the same component.
             if (enemy == null) enemy = GetComponent<Enemy>();
             var defenseEnemy = enemy;
             defenseEnemy.HealthMultiplier = healthMultiplier;
+            defenseEnemy.DefenseMaxHealth = balance?.flyingHealth;
             defenseEnemy.FlightSpeedMultiplier = phantoMoveSpeedMultiplier;
             transform.position = DefenseSpawnPosition();
             Show();
+            if (balance != null) defenseEnemy.ResetHealth();
 
             if (_defenseAppearance == null && appearance != null)
                 _defenseAppearance = Instantiate(appearance, transform);
@@ -249,6 +253,9 @@ namespace Phanto
         {
             if (_defenseOrigin == null) return false;
             enemy.rigidbody.position = DefenseSpawnPosition();
+            enemy.DefenseMaxHealth = settingsManager.gameplaySettings.CurrentDefenseBalance?.flyingHealth;
+            enemy.FlightSpeedMultiplier = phantoMoveSpeedMultiplier;
+            enemy.ResetHealth();
             enemy.RestartScoreLife();
             PlayDefenseAppearance();
             return true;
