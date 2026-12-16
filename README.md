@@ -15,7 +15,7 @@
 ![Version](https://img.shields.io/badge/Version-1.0.0-555)
 ![Android Version Code](https://img.shields.io/badge/Android%20Version%20Code-7-555)
 
-[取得候選版本 v1.0.0-rc.2](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.2) · [瀏覽 GitHub 專案](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense)
+[遊戲下載](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases) · [瀏覽 GitHub 專案](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense)
 
 > v1.0.0-rc.2 是候選測試版本；正式版 v1.0.0 尚未發布。請至 Releases 確認是否已有 `Group02.apk` 附件。
 
@@ -213,9 +213,13 @@ flowchart LR
 
 ### 1. 下載遊戲 APK
 
-開啟 [MR Tower Defense v1.0.0-rc.2 Release 頁面](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.2)，向下捲動至 **Assets** 區域，選擇 **`Group02.apk`** 下載。請下載 APK 檔，不要選擇 **Source code (zip)** 或 **Source code (tar.gz)**；那些是專案原始碼封裝，不能用來安裝遊戲。
+前往 [MR Tower Defense 遊戲下載頁面](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases)，選擇所需版本，向下捲動至 Assets 區域，下載 `Group02.apk`。
 
-`v1.0.0-rc.2` 是候選測試版（Release Candidate），供驗收及測試使用；正式版 `v1.0.0` 尚未發布。若 GitHub 儲存庫設為私人，請先登入有該儲存庫讀取權限的帳號，否則看不到 Release 內容或 Assets。
+請勿下載 Source code (zip) 或 Source code (tar.gz)，這些是專案原始碼，不能直接用來安裝遊戲。
+
+標示為 Pre-release 的版本為候選測試版本，供測試及驗收使用。
+
+若儲存庫為私人設定，請先登入具有存取權限的 GitHub 帳號。
 
 ### 2. 安裝前準備
 
