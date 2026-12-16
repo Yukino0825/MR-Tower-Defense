@@ -101,6 +101,7 @@ namespace Phanto
         private ScoreManager.EnemyLife _scoreLife;
         private bool _scoresAsFlying;
         internal event Action HealthChanged;
+        internal event Action LifeStarted;
 
         public float Health
         {
@@ -396,7 +397,10 @@ namespace Phanto
             // Spawn and revival both reset health, even when the same component stays active.
             LifeVersion++;
             Health = MaxHealth;
+            LifeStarted?.Invoke();
         }
+
+        internal void NotifyLifeStarted() => LifeStarted?.Invoke();
 
         [Serializable]
         public struct Drop

@@ -48,7 +48,8 @@ public class LobbyManager : MonoBehaviour
     private const float OriginalCoverDepth = 1.4f;
     [SerializeField, Min(0f)] private float roomCardCenterOffset = 0.27f;
 
-    private const float RoomLoadTimeout = 20f;
+    // Keep the lobby watchdog longer than SceneDataLoader's 25 second MRUK timeout.
+    private const float RoomLoadTimeout = 30f;
     private static readonly OVRInput.RawButton[] LeftCoverButtons =
     {
         OVRInput.RawButton.X, OVRInput.RawButton.Y, OVRInput.RawButton.Start,
@@ -70,6 +71,8 @@ public class LobbyManager : MonoBehaviour
     private bool _inputReady;
     private bool _rescanning;
     private Canvas _coverCanvas;
+    private Canvas _statusCanvas;
+    private TextMeshProUGUI _statusText;
     private LobbyGameGuide _guide;
     private Coroutine _roomLoadWatchdog;
     private bool _cardsShown;
@@ -215,6 +218,7 @@ public class LobbyManager : MonoBehaviour
         ScenePermissionGrantedBroadcaster.PermissionGrantedEvent -= ActOnPermissionGranted;
         if (_dataLoader != null) _dataLoader.SceneDataLoaded.RemoveListener(OnRoomDataLoaded);
         if (_coverCanvas != null) Destroy(_coverCanvas.gameObject);
+        if (_statusCanvas != null) Destroy(_statusCanvas.gameObject);
         if (InstructionsPrefab != null && InstructionsPrefab.transform.parent == null)
             Destroy(InstructionsPrefab);
     }
@@ -241,6 +245,8 @@ public class LobbyManager : MonoBehaviour
     {
         if (_showingTitle && _coverCanvas != null)
             FrontUiDepth.PlaceHeadChild(_coverCanvas.transform, OriginalCoverDepth, 0.0008f);
+        if (_statusCanvas != null && _statusCanvas.enabled)
+            FrontUiDepth.PlaceHeadChild(_statusCanvas.transform, OriginalCoverDepth, 0.0008f);
 
         if (!_cardsShown && !_showingTitle && _permissionGranted && !_sceneTransitionRequested && !_rescanning)
             ShowRoomSetupCards();
@@ -378,6 +384,7 @@ public class LobbyManager : MonoBehaviour
         if (_rescanning || _sceneTransitionRequested) return;
         _rescanning = true;
         _inputReady = false;
+        SetInitializationStatus("正在進行空間掃描，完成後會重新讀取房間資料...");
         StopRoomLoadWatchdog();
         try
         {
@@ -390,12 +397,19 @@ public class LobbyManager : MonoBehaviour
             }
             else if (this != null)
             {
+                SetInitializationStatus(null);
                 Debug.LogWarning("[RoomSetup] 未確認有新的房間設定，保留目前資料，左扳機可重試。", this);
-                if (!_dataLoader.TryGetLoadedSceneRoot(out _)) OnNoSceneModelAvailable();
+                if (!_dataLoader.TryGetLoadedSceneRoot(out _))
+                {
+                    Debug.LogWarning("[RoomSetup] 掃描未確認新資料，重試讀取目前已儲存的 MRUK 房間資料。", this);
+                    SetInitializationStatus("正在重新讀取房間資料...");
+                    _dataLoader.RetryLoadMeshes();
+                }
             }
         }
         catch (System.Exception error)
         {
+            if (this != null) SetInitializationStatus(null);
             Debug.LogException(error);
         }
         finally
@@ -431,6 +445,7 @@ public class LobbyManager : MonoBehaviour
     {
         StopRoomLoadWatchdog();
         Debug.LogWarning("[Lobby] 無法載入有效的 MR 房間資料，請重新掃描房間。", this);
+        SetInitializationStatus(null);
         _roomModelLoaded = false;
         _cardsShown = false;
         PermissionParent.SetActive(false);
@@ -447,7 +462,8 @@ public class LobbyManager : MonoBehaviour
     private void OnRoomDataLoaded(Transform _)
     {
         _roomModelLoaded = true;
-        Debug.Log("[Lobby] 已收到 SceneDataLoaded。", this);
+        Debug.Log("[RoomSetup] 階段=房間資料有效；等待玩家確認房間。", this);
+        SetInitializationStatus(null);
         ShowRoomSetupCards();
     }
 
@@ -499,6 +515,7 @@ public class LobbyManager : MonoBehaviour
     {
         _permissionGranted = true;
         if (_showingTitle) return;
+        SetInitializationStatus("正在讀取房間資料...");
         if (!_roomModelLoaded && _roomLoadWatchdog == null)
             _roomLoadWatchdog = StartCoroutine(WaitForRoomLoad());
         SceneApiDataLoaderReference.SetActive(true);// Set this to true
@@ -606,6 +623,7 @@ public class LobbyManager : MonoBehaviour
     /// <param name="dontAskAgain">Whether the user has clicked the 'DontAskAgain' checkbox on the permission dialog</param>
     private void ActOnPermissionDenied(bool dontAskAgain = false)
     {
+        SetInitializationStatus(null);
         if (dontAskAgain)
         {
             PermissionParent.SetActive(false);
@@ -620,6 +638,47 @@ public class LobbyManager : MonoBehaviour
         SceneApiDataLoaderReference.SetActive(false);
         InstructionsPrefab.SetActive(false);
         NoSceneModelParent.SetActive(false);
+    }
+
+    private void SetInitializationStatus(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            if (_statusCanvas != null) _statusCanvas.enabled = false;
+            return;
+        }
+
+        if (_statusCanvas == null)
+        {
+            var head = GetHeadView();
+            if (head == null || startupFont == null) return;
+            var root = new GameObject("PHANTO Room Setup Status", typeof(RectTransform), typeof(Canvas));
+            _statusCanvas = root.GetComponent<Canvas>();
+            _statusCanvas.renderMode = RenderMode.WorldSpace;
+            var rect = (RectTransform)root.transform;
+            rect.SetParent(head, false);
+            rect.sizeDelta = new Vector2(1200f, 100f);
+            rect.localScale = Vector3.one * 0.001f;
+
+            var labelObject = new GameObject("Status", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var labelRect = (RectTransform)labelObject.transform;
+            labelRect.SetParent(rect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            _statusText = labelObject.GetComponent<TextMeshProUGUI>();
+            _statusText.font = startupFont;
+            _statusText.fontSize = 38f;
+            _statusText.color = Color.white;
+            _statusText.alignment = TextAlignmentOptions.Center;
+            _statusText.textWrappingMode = TextWrappingModes.NoWrap;
+            MRForegroundUI.Apply(root);
+        }
+
+        _statusText.text = message;
+        _statusCanvas.enabled = true;
+        FrontUiDepth.PlaceHeadChild(_statusCanvas.transform, OriginalCoverDepth, 0.0008f);
     }
 
     internal void PermissionCallbacks_PermissionDeniedAndDontAskAgain(string permissionName)

@@ -65,6 +65,8 @@ namespace Phanto
         protected override uint InitialState => (uint)initialState;
 
         public Vector3 Position => _transform.position;
+        internal bool CanShowHealthBar => phanto != null && phanto.CanBeTargeted &&
+                                           curState is not GoEthereal && curState is not Die;
 
         protected override void Awake()
         {
@@ -191,6 +193,7 @@ namespace Phanto
             phanto.animator.ResetTrigger(Phanto.spitParamId);
             phanto.SetAlpha(1f);
             SwitchState((uint)StateID.Roam, restart: true);
+            e.NotifyLifeStarted();
         }
 
         protected override void UpdateBehaviour()

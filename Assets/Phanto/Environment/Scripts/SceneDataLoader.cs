@@ -73,7 +73,7 @@ namespace Phantom.Environment.Scripts
         internal static bool HasUsableRoom(MRUKRoom room) =>
             room != null && room.CeilingAnchors.Count > 0 && room.FloorAnchors.Count > 0 &&
             room.CeilingAnchors[0] != null && room.FloorAnchors[0] != null &&
-            room.WallAnchors.Count >= 3 && room.FloorAnchors[0].PlaneBoundary2D is { Count: >= 3 };
+            room.FloorAnchors[0].PlaneBoundary2D is { Count: >= 3 };
 
         private void Awake()
         {
@@ -117,6 +117,33 @@ namespace Phantom.Environment.Scripts
                 Debug.Log($"{Application.productName}: Loading scene.");
                 _loadRoutine = StartCoroutine(LoadSceneAPIData());
             }
+        }
+
+        /// <summary>
+        /// Retries MRUK room loading after a failed or timed-out attempt.
+        /// The next load creates one fresh manager and replaces any partial rooms.
+        /// </summary>
+        public void RetryLoadMeshes()
+        {
+            if (_loading || _spaceSetupInProgress) return;
+
+            if (_loadRoutine != null) StopCoroutine(_loadRoutine);
+            _loadRoutine = null;
+            if (_mruk != null)
+            {
+                _mruk.RoomCreatedEvent.RemoveListener(OnRoomCreated);
+                if (anchorPrefavSpawner != null)
+                    anchorPrefavSpawner.onPrefabSpawned.RemoveListener(OnRoomPrefabSpawned);
+                DestroyImmediate(_mruk.gameObject);
+            }
+
+            _mruk = null;
+            anchorPrefavSpawner = null;
+            _loadAbandoned = false;
+            _loading = false;
+            RoomLoadFailed = false;
+            _roomDataPublished = false;
+            LoadMeshes();
         }
 
         /// <summary>
