@@ -267,6 +267,7 @@ namespace Phantom
         private bool _allDefenseWavesCompleted;
         private int _wavePhantomSpawns;
         private Coroutine _defenseWaveRoutine;
+        private int _lastAutoOpenedPreparationWave = -1;
         private readonly List<EctoBlasterRadar> _waveTurrets = new();
         private readonly List<Phanto.Phanto> _defensePhantoPool = new();
         private readonly List<Phanto.Phanto> _activePhantos = new();
@@ -445,6 +446,7 @@ namespace Phantom
                 _scoreRuleset = ScoreLeaderboard.CreateRuleset(preparationSeconds, combatSeconds,
                     settingsManager.gameplaySettings.MaxWaves, groundKillReward, flyingKillReward, waveSurvivalRewards,
                     DefenseHealing.IsAvailable ? DefenseHealing.Cost : 0, DefenseHealing.Amount);
+                _lastAutoOpenedPreparationWave = -1;
                 _started = true;
                 RefreshDefenseEquipment();
                 Debug.Log($"[GameEnd] fresh run: ended={_gameEnded}, wave=1, HP={_defenseHealth:F0}, " +
@@ -596,6 +598,11 @@ namespace Phantom
                 if (waveIndex == 0) GameSceneLoading.PreparationReady(gameObject.scene);
                 LogWaveState("begin", "timed wave", _originCrystals.Count);
                 _waveChangeManager?.ShowTimedPreparation(waveIndex + 1, preparationSeconds);
+                if (_upgradeShop != null && _lastAutoOpenedPreparationWave != waveIndex)
+                {
+                    _lastAutoOpenedPreparationWave = waveIndex;
+                    _upgradeShop.SetOpen(true);
+                }
                 yield return ShowWaveCountdown();
                 if (!CanContinueDefenseWave("enter combat")) yield break;
                 LogWaveState("end", "preparation timer elapsed", _originCrystals.Count);

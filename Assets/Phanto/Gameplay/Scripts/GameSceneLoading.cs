@@ -56,7 +56,23 @@ internal sealed class GameSceneLoading : MonoBehaviour
 
     internal static void Mark(Scene scene, string stage, double startedAt = -1)
     {
-        if (OwnsScene(scene)) _active.Trace(stage, startedAt);
+        if (!OwnsScene(scene)) return;
+        _active.Trace(stage, startedAt);
+        switch (stage)
+        {
+            case "MRRoomLoadStarted":
+                _active._message.text = "正在讀取房間資料...";
+                break;
+            case "MRRoomDataReady":
+                _active._message.text = "正在進行空間定位...";
+                break;
+            case "MRWorldAligned":
+                _active._message.text = "空間定位完成，正在建立場景網格與導航資料...";
+                break;
+            case "NavMeshValidated":
+                _active._message.text = "空間安全檢查完成，正在準備據點放置...";
+                break;
+        }
     }
 
     internal static void PlacementReady(Scene scene)

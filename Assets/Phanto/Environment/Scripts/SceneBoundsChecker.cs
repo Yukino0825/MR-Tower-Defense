@@ -183,12 +183,11 @@ namespace Phantom.Environment.Scripts
             var timeoutStopwatch = Stopwatch.StartNew();
             while (room != null && (requiredScene.HasValue ? !SceneDataLoader.HasUsableRoom(room) :
                        room.FloorAnchors.Count == 0 || room.FloorAnchors[0] == null ||
-                       room.FloorAnchors[0].PlaneBoundary2D is not { Count: > 0 } ||
-                       room.WallAnchors.Count == 0))
+                       room.FloorAnchors[0].PlaneBoundary2D is not { Count: >= 3 }))
             {
                 if (timeoutStopwatch.ElapsedMilliseconds > 3000)
                 {
-                    Debug.LogWarning("Timed out waiting for walls in scene. Walls missing?");
+                    Debug.LogWarning("Timed out waiting for a usable floor boundary in scene.");
                     break;
                 }
 

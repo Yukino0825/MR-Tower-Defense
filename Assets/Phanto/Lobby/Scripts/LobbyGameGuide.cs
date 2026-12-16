@@ -5,7 +5,7 @@ using UnityEngine.UI;
 internal sealed class LobbyGameGuide
 {
     private const float Width = 1400f;
-    private const float PanelHeight = 520f;
+    private const float PanelHeight = 564f;
     private const float ImageGap = 20f;
     private const float HintGap = 14f;
     private const float HintHeight = 64f;
@@ -139,19 +139,22 @@ internal sealed class LobbyGameGuide
         Paint(MakeRect(panel, "Column Divider", 699f, 135f, 2f, 268f), DividerColor);
         Label(panel, font, "Controls",
             "右手 A：瞄準合法地面，放置據點\n右扳機：射擊\n左手 X：切換砲台放置模式\n" +
-            "左扳機：確認放置砲台\n右手 B：準備時開關商店，戰鬥時關閉\n右手光線瞄準，按右扳機購買",
+            "左扳機：確認放置砲台\n右手 B：手動開關商店，戰鬥時關閉\n右手光線瞄準，按右扳機購買",
             40f, 176f, 636f, 232f, 26f, Color.white, TextAlignmentOptions.TopLeft);
         Label(panel, font, "Shop",
-            $"玩家或砲台擊殺：{KillRewards}\n守完每波可領生存獎勵\n" +
+            $"新局初始 100 點，每波準備階段自動開啟商店。\n玩家或砲台擊殺：{KillRewards}\n" +
+            "守完每波可領生存獎勵\n" +
             $"武器、砲台各可升級傷害與射速\n四項最高 Lv.{_maxLevel}，升級跨波保留\n" +
             (_healingEnabled ? $"<color=#4ADE80>{HealQuote}</color>\n回復後的 HP 跨波保留" : HealQuote),
-            724f, 176f, 636f, 232f, 26f, Color.white, TextAlignmentOptions.TopLeft);
+            724f, 176f, 636f, 232f, 24f, Color.white, TextAlignmentOptions.TopLeft);
         Paint(MakeRect(panel, "Divider", 40f, 413f, 1320f, 2f), DividerColor);
         Label(panel, font, "Outcomes",
             $"<color=#4ADE80>勝利：守住全部 {_waves} 波</color>　　<color=#EF4444>失敗：據點歸零</color>",
             40f, 422f, 1320f, 42f, 29f, Color.white, TextAlignmentOptions.Center);
         Label(panel, font, "Leaderboard", "勝敗皆有統計及歷史排行榜，依累計總分排名；購買升級或回復不減總分。",
             40f, 464f, 1320f, 42f, 28f, SecondaryColor, TextAlignmentOptions.Center);
+        Label(panel, font, "Room Setup Note", "注意事項：進入遊戲前，請先設定好地板高度及空間設定。",
+            40f, 508f, 1320f, 40f, 25f, HeadingColor, TextAlignmentOptions.Center, bold: true);
         Label(canvas, font, "Continue Prompt", "按任意鍵繼續", 0f, panelTop + PanelHeight + HintGap,
             Width, HintHeight, 44f, Color.white, TextAlignmentOptions.Center, bold: true);
     }
