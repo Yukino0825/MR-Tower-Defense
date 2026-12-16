@@ -15,9 +15,9 @@
 ![Version](https://img.shields.io/badge/Version-1.0.0-555)
 ![Android Version Code](https://img.shields.io/badge/Android%20Version%20Code-7-555)
 
-[遊戲下載](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases) · [瀏覽 GitHub 專案](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense)
+[個人儲存庫 Releases](https://github.com/Yukino0825/MR-Tower-Defense/releases) · [瀏覽個人 GitHub 專案](https://github.com/Yukino0825/MR-Tower-Defense)
 
-> v1.0.0-rc.2 是候選測試版本；正式版 v1.0.0 尚未發布。請至 Releases 確認是否已有 `Group02.apk` 附件。
+> 本專案源自 115-1-ARVRMR 第二組課程專題，這個儲存庫是個人保存及後續開發版本。個人儲存庫的 APK Release 附件尚未確認建立，目前不能確認有可下載的 APK。團隊原始專案請見 [115-1-ARVRMR 第二組儲存庫](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense)。
 
 </div>
 
@@ -213,7 +213,7 @@ flowchart LR
 
 ### 1. 下載遊戲 APK
 
-前往 [MR Tower Defense 遊戲下載頁面](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases)，選擇所需版本，向下捲動至 Assets 區域，下載 `Group02.apk`。
+前往 [個人儲存庫 Releases 頁面](https://github.com/Yukino0825/MR-Tower-Defense/releases) 查看發布項目。APK 附件尚未確認建立，因此目前不能保證頁面提供 `Group02.apk`，請先確認該版本的 Assets 區域確實有 APK 後再下載。
 
 請勿下載 Source code (zip) 或 Source code (tar.gz)，這些是專案原始碼，不能直接用來安裝遊戲。
 
@@ -392,8 +392,8 @@ versionName=1.0.0
 
   ```powershell
   git lfs install
-  git clone https://github.com/115-1-ARVRMR/group-02-mr-tower-defense.git
-  cd group-02-mr-tower-defense
+  git clone https://github.com/Yukino0825/MR-Tower-Defense.git
+  cd MR-Tower-Defense
   git lfs pull
   ```
 
@@ -460,11 +460,11 @@ ProjectSettings/         # Unity、Android、XR 專案設定
 
 | 版本 | 狀態 | 主要內容 |
 |---|---|---|
-| [v1.0.0-rc.1](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.1) | 候選版 | 第一個 1.0.0 候選版本及正式遊戲設定 |
-| [v1.0.0-rc.2](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.2) | 最新候選版 | Issue #23 空間流程與重試修正、血條生命週期／尺寸調整、商店與說明更新 |
+| [v1.0.0-rc.1](https://github.com/Yukino0825/MR-Tower-Defense/releases/tag/v1.0.0-rc.1) | 候選版 | 第一個 1.0.0 候選版本及正式遊戲設定 |
+| [v1.0.0-rc.2](https://github.com/Yukino0825/MR-Tower-Defense/releases/tag/v1.0.0-rc.2) | 最新候選版 | Issue #23 空間流程與重試修正、血條生命週期／尺寸調整、商店與說明更新 |
 | v1.0.0 | 尚未發布 | 正式版尚未發布 |
 
-更多版本資訊請見 [GitHub Releases](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases)。
+更多版本紀錄與未來發布資訊請見 [個人儲存庫 Releases](https://github.com/Yukino0825/MR-Tower-Defense/releases)。目前個人儲存庫的 APK Release 附件尚未確認建立。
 
 ## 已知問題與後續規劃
 
