@@ -39,6 +39,8 @@ public class PolterblastTrigger : MonoBehaviour
     [SerializeField] private ParticleSystem ectoParticleSystem;
     [SerializeField] private Material bulletMaterial;
     [SerializeField] private bool automaticEnabled;
+    [SerializeField, Tooltip("Log each projectile hit batch for damage diagnostics.")]
+    private bool logProjectileHits;
 
     [SerializeField] private OVRInput.RawButton triggerButton;
     [SerializeField, Min(0f)] private float playerDamageMultiplier = 2.00f;
@@ -84,10 +86,13 @@ public class PolterblastTrigger : MonoBehaviour
     private bool _listeningForUpgrades;
     private float _effectiveDamageMultiplier;
     private float _effectiveShotInterval;
-    internal System.Func<bool> AutomaticTargetValid { get; set; }
+    internal delegate bool AutomaticShotResolver(out Vector3 origin, out Vector3 direction);
+    internal AutomaticShotResolver ResolveAutomaticShot { get; set; }
+    internal double LastShotTime => _lastShotTime;
 
     internal bool IsTurretWeapon => ectoParticleSystem.gameObject.layer == _turretProjectileLayer;
     internal float ProjectileDamageMultiplier => _effectiveDamageMultiplier;
+    internal bool LogsProjectileHits => logProjectileHits;
 
     internal static void LogProjectileHit(GameObject source, Enemy target, int hitCount, float previousHealth)
     {
@@ -223,15 +228,17 @@ public class PolterblastTrigger : MonoBehaviour
         if (_triggerPulled)
         {
             var now = Time.timeAsDouble;
+            var muzzle = ectoParticleSystem.transform;
+            var origin = muzzle.position;
+            var direction = muzzle.forward;
             if (now >= _nextShotTime &&
-                (!IsTurretWeapon || AutomaticTargetValid == null || AutomaticTargetValid()))
+                (!IsTurretWeapon || ResolveAutomaticShot == null || ResolveAutomaticShot(out origin, out direction)))
             {
                 Play();
-                var muzzle = ectoParticleSystem.transform;
                 ectoParticleSystem.Emit(new ParticleSystem.EmitParams
                 {
-                    position = muzzle.position,
-                    velocity = muzzle.forward * ectoParticleSystem.main.startSpeed.constant
+                    position = origin,
+                    velocity = direction * ectoParticleSystem.main.startSpeed.constant
                 }, 1);
                 _lastShotTime = now;
                 // Carry frame rounding forward during sustained fire without emitting catch-up bursts.

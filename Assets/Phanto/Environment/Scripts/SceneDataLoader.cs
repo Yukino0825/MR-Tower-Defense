@@ -72,6 +72,7 @@ namespace Phantom.Environment.Scripts
 
         internal static bool HasUsableRoom(MRUKRoom room) =>
             room != null && room.CeilingAnchors.Count > 0 && room.FloorAnchors.Count > 0 &&
+            room.CeilingAnchors[0] != null && room.FloorAnchors[0] != null &&
             room.WallAnchors.Count >= 3 && room.FloorAnchors[0].PlaneBoundary2D is { Count: >= 3 };
 
         private void Awake()
@@ -124,6 +125,9 @@ namespace Phantom.Environment.Scripts
         private IEnumerator LoadSceneAPIData()
         {
             yield return null;
+            var forGameScene = gameObject.scene.name == "GameScene";
+            var loadStarted = Time.realtimeSinceStartupAsDouble;
+            if (forGameScene) GameSceneLoading.Mark(gameObject.scene, "MRRoomLoadStarted");
             Debug.Log($"{Application.productName}: Loading scene model.");
 
             Task<MRUK.LoadDeviceResult> roomLoad = null;
@@ -163,7 +167,10 @@ namespace Phantom.Environment.Scripts
             Debug.Log($"[RoomSetup] {gameObject.scene.name}: MRUK load={status}; rooms={_mruk.Rooms.Count}.", this);
             if (!roomLoad.IsCanceled && !roomLoad.IsFaulted &&
                 roomLoad.Result == MRUK.LoadDeviceResult.Success && _mruk.Rooms.Any(HasUsableRoom))
+            {
+                if (forGameScene) GameSceneLoading.Mark(gameObject.scene, "MRRoomDataReady", loadStarted);
                 OnSceneAPIDataLoaded();
+            }
             else
                 PublishRoomLoadFailure($"MRUK returned {status} without a usable room");
         }

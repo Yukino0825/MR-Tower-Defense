@@ -100,6 +100,9 @@ namespace Phantom
         public Vector3 HeadPosition => phantomController.HeadPosition;
 
         public PhantomTarget CurrentTarget { get; private set; }
+        internal bool IsAttackingDefense(CrystalChaseTarget target) =>
+            target != null && CurrentTarget == target && curState is DirectAttack && _onGround &&
+            IsInDefenseMeleeRange();
 
         public float MeleeRange => meleeRange;
         public float SpitRange => spitRange;
@@ -178,7 +181,7 @@ namespace Phantom
         }
 
         internal void ApplyParticleHits(GameObject other, List<ParticleCollisionEvent> hits, int count,
-            float damageMultiplier = 1f)
+            float damageMultiplier = 1f, bool logProjectileHit = false, float? playerHitScale = null)
         {
             if (count == 0) return;
 
@@ -199,7 +202,7 @@ namespace Phantom
                 }
                 else
                 {
-                    accumulatedDamage += splashDamage * splashDamageScale;
+                    accumulatedDamage += splashDamage * (playerHitScale ?? splashDamageScale);
                 }
 
                 avgPCNormal += pce.normal;
@@ -211,10 +214,10 @@ namespace Phantom
             avgPCNormal /= count;
             accumulatedDamage *= damageMultiplier;
 
-            var previousHealth = e.Health;
+            var previousHealth = logProjectileHit ? e.Health : 0f;
             foreach (var damageable in _damageables)
                 damageable.TakeDamage(accumulatedDamage, avgPCIntersection, avgPCNormal, other);
-            if (PolterblastTrigger.TryGetPolterblaster(other, out _))
+            if (logProjectileHit)
                 PolterblastTrigger.LogProjectileHit(other, e, count, previousHealth);
 
             if (!isEctoBlaster)

@@ -30,7 +30,10 @@ namespace Phanto
         [SerializeField] private float initialHealth = 100f;
         internal float HealthMultiplier { get; set; } = 1f;
         internal float FlightSpeedMultiplier { get; set; } = 1f;
-        internal float MaxHealth => initialHealth * HealthMultiplier;
+        internal float? DefenseMaxHealth { get; set; }
+        internal float MaxHealth => DefenseMaxHealth ?? initialHealth * HealthMultiplier;
+        internal uint LifeVersion { get; private set; }
+        internal Collider CombatHitbox { get; private set; }
 
         [SerializeField] public bool invulnerable;
 
@@ -113,6 +116,12 @@ namespace Phanto
         private void Awake()
         {
             rigidbody = GetComponent<Rigidbody>();
+            foreach (var hitbox in GetComponentsInChildren<Collider>(true))
+            {
+                if (hitbox.isTrigger) continue;
+                CombatHitbox = hitbox;
+                break;
+            }
         }
 
         private void OnEnable()
@@ -384,6 +393,8 @@ namespace Phanto
 
         public void ResetHealth()
         {
+            // Spawn and revival both reset health, even when the same component stays active.
+            LifeVersion++;
             Health = MaxHealth;
         }
 

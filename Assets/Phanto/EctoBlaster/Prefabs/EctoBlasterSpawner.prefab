@@ -75,6 +75,7 @@ MonoBehaviour:
     m_Bits: 256
   spawnButton: 805306368
   blastRadius: 1
+  waveAttackRadius: 3
   visualBlastRadius: 1.25
   placeDownSFX: {fileID: 444709513621813365}
   pickUpSFX: {fileID: 6582631656097463412}

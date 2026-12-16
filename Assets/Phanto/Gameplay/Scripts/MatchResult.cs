@@ -7,6 +7,7 @@ namespace Phantom
         public Guid MatchId { get; }
         public bool IsVictory { get; }
         public int TotalScore { get; }
+        public int InitialPoints { get; }
         public int AvailablePoints { get; }
         public int TotalSpentPoints { get; }
         public int GroundEnemyKills { get; }
@@ -26,7 +27,7 @@ namespace Phantom
 
         internal bool HasConsistentScore =>
             TotalScore == (long)KillRewardPoints + WaveRewardPoints &&
-            TotalScore == (long)AvailablePoints + TotalSpentPoints;
+            (long)InitialPoints + TotalScore == (long)AvailablePoints + TotalSpentPoints;
 
         internal MatchResult(Guid matchId, bool victory, ScoreManager score, int totalWaves,
             float remainingHP, float maxHP, int weaponDamage, int weaponFireRate, int turretDamage,
@@ -35,6 +36,7 @@ namespace Phantom
             MatchId = matchId;
             IsVictory = victory;
             TotalScore = score.TotalScore;
+            InitialPoints = score.InitialPoints;
             AvailablePoints = score.AvailablePoints;
             TotalSpentPoints = score.TotalSpentPoints;
             GroundEnemyKills = score.GroundEnemyKills;

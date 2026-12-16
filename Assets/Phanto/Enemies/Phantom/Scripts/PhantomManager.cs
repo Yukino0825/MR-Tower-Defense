@@ -82,8 +82,10 @@ namespace Phantom
         [SerializeField] protected GameplaySettingsManager settingsManager;
 
         [Header("Timed defense waves")]
-        [SerializeField, Min(1f)] private float combatSeconds = 30f;
-        [SerializeField, Min(0f)] private float preparationSeconds = 30f;
+        internal const float FormalCombatSeconds = 90f;
+        internal const float DefaultPreparationSeconds = 30f;
+        [SerializeField, Min(1f)] private float combatSeconds = FormalCombatSeconds;
+        [SerializeField, Min(0f)] private float preparationSeconds = DefaultPreparationSeconds;
         [SerializeField, Min(0)] private int initialTurretLimit = 3;
         [SerializeField, Min(0)] private int turretsPerWave = 1;
         [SerializeField, Min(1)] private int initialRedCrystalCount = 1;
@@ -93,8 +95,13 @@ namespace Phantom
         [SerializeField, Min(0.01f)] private float phantoHealthMultiplier = 0.5f;
         [SerializeField, Min(0.02f)] private float fallbackPhantomSpawnInterval = 2f;
         [SerializeField, Min(1)] private int fallbackPhantomMaxAlive = 4;
+        [SerializeField, Min(1), Tooltip("Minimum preallocated Phantom pool size in GameScene.")]
+        private int defensePhantomPoolCapacity = 60;
         [SerializeField, Min(0.1f)] private float minRedCrystalDefenseDistance = 0.65f;
         [SerializeField, Min(0.1f)] private float minRedCrystalSpacing = 0.6f;
+        [SerializeField, Min(0f), Tooltip("Preferred horizontal separation from the defense crystal, in metres.")]
+        private float minEnemyCrystalDistance = 2f;
+        [SerializeField] private bool logEnemyCrystalPlacement;
 
         [Header("Match score")]
         [SerializeField, Min(0)] private int groundKillReward = 10;
@@ -190,6 +197,7 @@ namespace Phantom
         internal int ScoreWaveNumber => settingsManager.Wave + 1;
         internal bool IsGameEnded => _gameEnded;
         internal float CombatSeconds => combatSeconds;
+        internal float PreparationSeconds => preparationSeconds;
         public bool DefenseCombatActive => _started && !_gameEnded &&
             (!UsesDefenseCrystal || (_defenseWavePhase == DefenseWavePhase.Combat && Time.timeAsDouble < _waveDeadline));
         public UpgradeShopUI UpgradeShop => _upgradeShop;
@@ -271,6 +279,10 @@ namespace Phantom
         protected readonly Queue<PhantomFleeTarget> _ouchPool = new();
         private readonly Queue<PhantomController> _phantomPool = new();
         private readonly List<PhantomController> _phantoms = new();
+        private const int DefensePoolBatchSize = 4;
+        private const double DefensePoolFrameBudget = 0.002;
+        private bool _defensePoolReady;
+        private bool _defensePoolFailed;
         private readonly List<Vector3> _spawnLocations = new();
         private readonly Queue<PhantomChaseTarget> _yumPool = new();
         protected readonly HashSet<PhantomTarget> _allPhantomTargets = new();
@@ -316,7 +328,7 @@ namespace Phantom
                     (phantomsSetting) => phantomsSetting.Quantity
                 ).ToList().Max();
                 _spawnCount = Mathf.Max(perWaveMax, _spawnCount);
-                if (UsesDefenseCrystal) _spawnCount = Mathf.Max(fallbackPhantomMaxAlive, _spawnCount);
+                if (UsesDefenseCrystal) _spawnCount = Mathf.Max(defensePhantomPoolCapacity, _spawnCount);
             }
             else
             {
@@ -379,7 +391,8 @@ namespace Phantom
                 DefenseHealing = ConfiguredDefenseHealing;
                 _canRankMatch = !SimulatesShopUpgrades && !excludeMatchFromLeaderboard;
                 _scoreWriter = new ScoreManager.MatchWriter(groundKillReward, flyingKillReward, waveSurvivalRewards,
-                    logScoreChanges ? message => Debug.Log(message, this) : null);
+                    logScoreChanges ? message => Debug.Log(message, this) : null,
+                    initialPoints: settingsManager.gameplaySettings.InitialDefensePoints);
                 _formalUpgrades = new ShopUpgradeTransactions(_scoreWriter, weaponDamagePrices, weaponFireRatePrices,
                     turretDamagePrices, turretFireRatePrices);
                 ClearSceneGoo();
@@ -400,9 +413,11 @@ namespace Phantom
                 yield return WaitForDefenseRoom();
                 if (!_roomSetupReady) yield break;
 
+                var approachStarted = Time.realtimeSinceStartupAsDouble;
                 var navigationReady = NavMeshGenerator.TryGetNavMeshGenerator(_sceneRoom, out _navMeshGenerator) &&
                                       _navMeshGenerator.HasFloorNavigation;
                 var approachPoints = navigationReady ? GetDefenseApproachPoints(_sceneRoom.FloorAnchors[0]) : null;
+                GameSceneLoading.Mark(gameObject.scene, "DefenseApproachCandidatesChecked", approachStarted);
                 if (approachPoints == null || approachPoints.Count == 0)
                 {
                     Debug.LogError($"[RoomSetup] {_sceneRoom.Anchor.Uuid}: placement blocked; " +
@@ -416,9 +431,17 @@ namespace Phantom
                 Debug.Log($"[RoomSetup] {_sceneRoom.Anchor.Uuid}: floor NavMesh ready; " +
                           $"redCrystalCandidates={approachPoints.Count}; enabling crystal placement.", this);
                 _gameplayManager = FindAnyObjectByType<GameplayManager>();
+                StartCoroutine(WarmDefensePools());
                 yield return PlaceDefenseCrystal(approachPoints);
-                Init();
-                InitializePhantomPool();
+                if (!_defensePoolReady && !_defensePoolFailed)
+                    _frontHudText.text = "遊戲載入中，請稍候...";
+                while (!_defensePoolReady && !_defensePoolFailed) yield return null;
+                if (_defensePoolFailed)
+                {
+                    if (_defenseCanvas != null) _defenseCanvas.SetActive(false);
+                    yield return ShowRoomSetupFailure("無法準備敵人資源");
+                    yield break;
+                }
                 _scoreRuleset = ScoreLeaderboard.CreateRuleset(preparationSeconds, combatSeconds,
                     settingsManager.gameplaySettings.MaxWaves, groundKillReward, flyingKillReward, waveSurvivalRewards,
                     DefenseHealing.IsAvailable ? DefenseHealing.Cost : 0, DefenseHealing.Amount);
@@ -426,7 +449,7 @@ namespace Phantom
                 RefreshDefenseEquipment();
                 Debug.Log($"[GameEnd] fresh run: ended={_gameEnded}, wave=1, HP={_defenseHealth:F0}, " +
                           $"firstWaveTurretLimit={initialTurretLimit}, placement={_waveTurretPlacementEnabled}.", this);
-                _defenseWaveRoutine = StartCoroutine(RunDefenseWaves());
+                _defenseWaveRoutine = StartCoroutine(RunDefenseWaves(approachPoints));
                 yield break;
             }
 
@@ -445,8 +468,14 @@ namespace Phantom
             var lastStage = string.Empty;
             while (true)
             {
-                var stage = _roomLoader != null && _roomLoader.HasPublishedRoomData
-                    ? (_sceneReady ? "場景處理與房間導航" : "房間空間對齊")
+                Transform roomRoot = null;
+                var roomPublished = _roomLoader != null && _roomLoader.TryGetLoadedSceneRoot(out roomRoot);
+                var rig = CameraRig.Instance;
+                var rigReady = rig != null && rig.isActiveAndEnabled && rig.OVRCameraRig != null &&
+                    rig.CenterEyeAnchor != null && rig.RightControllerAnchor != null;
+                var roomAligned = roomPublished && rigReady && SceneBoundsChecker.IsWorldAlignedFor(roomRoot);
+                var stage = roomPublished
+                    ? (roomAligned ? "場景處理與房間導航" : "房間空間對齊")
                     : "載入 MR 房間";
                 if (stage != lastStage)
                 {
@@ -461,7 +490,8 @@ namespace Phantom
                     failure = "無法載入有效的 MR 房間";
                 else if (_roomProcessor.ProcessingFailed)
                     failure = "無法處理 MR 房間場景";
-                else if (_sceneReady && _sceneRoom != null && _roomProcessor.ProcessingComplete &&
+                else if (roomAligned && SceneDataLoader.HasUsableRoom(_sceneRoom) &&
+                         _sceneRoom.transform.IsChildOf(roomRoot) && _roomProcessor.ProcessingComplete &&
                          GameplaySettingsManager.Instance != null && Time.realtimeSinceStartupAsDouble < deadline)
                 {
                     _roomSetupReady = true;
@@ -490,6 +520,7 @@ namespace Phantom
             FrontUiDepth.PlaceHeadChild(_roomSetupErrorCanvas.transform, OriginalPlacementPromptDepth,
                 placementPromptScale * roomSetupErrorScaleMultiplier);
             prompt.text = $"{reason}\n按 A 重試，或按左扳機返回大廳";
+            var diagnostics = GameSceneLoading.HandOffToRoomError(gameObject.scene);
 
             // A scene reload starts a new initialization with fresh MRUK, colliders and navigation.
             yield return null;
@@ -502,12 +533,12 @@ namespace Phantom
                     LobbyManager.ReloadLobby();
                     yield break;
                 }
-                if (OVRInput.GetDown(OVRInput.RawButton.A, OVRInput.Controller.RTouch))
+                if (OVRInput.GetDown(OVRInput.RawButton.A, OVRInput.Controller.RTouch) &&
+                    GameSceneLoading.TryBegin(defenseFont, diagnostics,
+                        "RoomRetryInputAccepted"))
                 {
                     Debug.Log("[RoomSetup] Retrying room initialization in a fresh GameScene.", this);
                     _roomSetupErrorCanvas.SetActive(false);
-                    UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("GameScene",
-                        UnityEngine.SceneManagement.LoadSceneMode.Single);
                     yield break;
                 }
                 yield return null;
@@ -522,7 +553,7 @@ namespace Phantom
             if (_roomLoader != null) _roomLoader.CancelRoomLoad();
         }
 
-        private IEnumerator RunDefenseWaves()
+        private IEnumerator RunDefenseWaves(List<Vector3> approachPoints)
         {
             var totalWaves = settingsManager.gameplaySettings.MaxWaves;
             _waveChangeManager?.StartWaveMusic();
@@ -534,7 +565,8 @@ namespace Phantom
                 // Keep the existing crystal-spawn ground AI behavior. Victory uses the timer.
                 WinCondition = GameplaySettings.WinCondition.DefeatAllPhantoms;
                 var redCrystalTarget = Mathf.Min(initialRedCrystalCount + waveIndex * redCrystalsPerWave, maxRedCrystals);
-                while (!TryPlaceWaveCrystals(redCrystalTarget))
+                var crystalSearchStarted = Time.realtimeSinceStartupAsDouble;
+                while (!TryPlaceWaveCrystals(redCrystalTarget, approachPoints))
                 {
                     _defenseWavePhase = DefenseWavePhase.Waiting;
                     LogWaveState("wait", "red-crystal placement", _originCrystals.Count);
@@ -552,6 +584,7 @@ namespace Phantom
                         if (!CanContinueDefenseWave("red crystal retry input")) yield break;
                     }
                 }
+                if (waveIndex == 0) GameSceneLoading.Mark(gameObject.scene, "FirstEnemyCrystalsReady", crystalSearchStarted);
 
                 if (!CanContinueDefenseWave("enter preparation")) yield break;
                 _defenseWavePhase = DefenseWavePhase.Preparing;
@@ -560,6 +593,7 @@ namespace Phantom
                 _waveTurretPlacementEnabled = false;
                 UpdateRightHandHud();
                 _waveDeadline = Time.timeAsDouble + preparationSeconds;
+                if (waveIndex == 0) GameSceneLoading.PreparationReady(gameObject.scene);
                 LogWaveState("begin", "timed wave", _originCrystals.Count);
                 _waveChangeManager?.ShowTimedPreparation(waveIndex + 1, preparationSeconds);
                 yield return ShowWaveCountdown();
@@ -628,54 +662,131 @@ namespace Phantom
             if (_defenseWavePhase == DefenseWavePhase.Combat) _combatDeadlineFrame = Time.frameCount;
         }
 
-        private bool TryPlaceWaveCrystals(int targetCount)
+        private bool TryPlaceWaveCrystals(int targetCount, List<Vector3> approachPoints)
         {
             const int sampleBudget = 96;
             var floor = _sceneRoom.FloorAnchor;
             var ceiling = _sceneRoom.CeilingAnchor.transform;
             var ceilingPlane = new Plane(ceiling.forward, ceiling.position);
             var destination = _tableCrystalInstance.Position;
+            var minimum = Mathf.Max(0f, minEnemyCrystalDistance);
+            var minimumSquared = minimum * minimum;
+            var hardClearanceSquared = minRedCrystalDefenseDistance * minRedCrystalDefenseDistance;
+            var spacingSquared = minRedCrystalSpacing * minRedCrystalSpacing;
             var triangles = _navMeshGenerator.GetRoomFloorTriangles();
             triangles.Shuffle();
             var path = new NavMeshPath();
+            var seen = new HashSet<Vector3>();
+            var fallback = new List<(Vector3 Position, float DistanceSquared)>();
 
-            bool TryPlace(Vector3 candidate, float snapDistance)
+            void LogRejection(Vector3 point, float distanceSquared, string reason)
             {
-                if (!NavMesh.SamplePosition(candidate, out var hit, snapDistance, FloorAreaMask))
-                    return false;
+                if (!logEnemyCrystalPlacement) return;
+                Debug.Log($"[EnemyCrystalPlacement] defense={destination:F2}; candidate={point:F2}; " +
+                          $"horizontal={Mathf.Sqrt(distanceSquared):F2}m; minimum={minimum:F2}m; {reason}.", this);
+            }
 
-                var point = hit.position;
+            void TrySpawn(Vector3 point, float distanceSquared, bool useFallback)
+            {
+                foreach (var crystal in _originCrystals)
+                {
+                    if ((crystal.Position - point).sqrMagnitude >= spacingSquared) continue;
+                    LogRejection(point, distanceSquared, "too close to another enemy crystal");
+                    return;
+                }
                 var local = floor.transform.InverseTransformPoint(point);
-                if (Vector3.Distance(point, destination) < minRedCrystalDefenseDistance ||
-                    _originCrystals.Any(crystal => Vector3.Distance(crystal.Position, point) < minRedCrystalSpacing) ||
-                    !IsOpenRedCrystalFloorPoint(point, local, floor, ceilingPlane) ||
-                    !NavMesh.CalculatePath(point, CrystalNavigationTarget, NavMesh.AllAreas, path) ||
+                if (!IsOpenRedCrystalFloorPoint(point, local, floor, ceilingPlane))
+                {
+                    LogRejection(point, distanceSquared, "outside room, obstructed, or invalid floor clearance");
+                    return;
+                }
+                if (!NavMesh.CalculatePath(point, CrystalNavigationTarget, NavMesh.AllAreas, path) ||
                     path.status != NavMeshPathStatus.PathComplete)
-                    return false;
+                {
+                    LogRejection(point, distanceSquared, "no complete navigation path to defense");
+                    return;
+                }
 
                 SpawnCrystal(point);
-                return true;
+                if (useFallback || logEnemyCrystalPlacement)
+                {
+                    var message = $"[EnemyCrystalPlacement] defense={destination:F2}; selected={point:F2}; " +
+                                  $"horizontal={Mathf.Sqrt(distanceSquared):F2}m; minimum={minimum:F2}m; fallback={useFallback}.";
+                    if (useFallback)
+                        Debug.LogWarning(message + " No remaining valid candidate meets the preferred distance.", this);
+                    else
+                        Debug.Log(message, this);
+                }
+            }
+
+            void Consider(Vector3 candidate, float snapDistance)
+            {
+                if (!NavMesh.SamplePosition(candidate, out var hit, snapDistance, FloorAreaMask))
+                {
+                    LogRejection(candidate, HorizontalCrystalDistanceSquared(candidate, destination), "no floor NavMesh sample");
+                    return;
+                }
+
+                var point = hit.position;
+                if (!seen.Add(point)) return;
+                var distanceSquared = HorizontalCrystalDistanceSquared(point, destination);
+                if (distanceSquared < hardClearanceSquared)
+                {
+                    LogRejection(point, distanceSquared, "inside defense crystal clearance");
+                    return;
+                }
+                if (distanceSquared < minimumSquared)
+                {
+                    fallback.Add((point, distanceSquared));
+                    LogRejection(point, distanceSquared, "below preferred distance; deferred to fallback");
+                    return;
+                }
+
+                TrySpawn(point, distanceSquared, useFallback: false);
             }
 
             for (var i = 0; triangles.Count > 0 && i < sampleBudget && _originCrystals.Count < targetCount; i++)
-                TryPlace(triangles[i % triangles.Count].GetRandomPoint(), 0.12f);
+                Consider(triangles[i % triangles.Count].GetRandomPoint(), 0.12f);
 
             foreach (var corner in floor.PlaneBoundary2D)
             {
                 if (_originCrystals.Count >= targetCount) break;
-                TryPlace(floor.transform.TransformPoint(corner), 1f);
+                Consider(floor.transform.TransformPoint(corner), 1f);
             }
 
-            // Keep random placement primary. Revalidate the known reachable start if sampling found none.
-            if (_originCrystals.Count == 0 && _defenseVerifiedSpawnPoint is Vector3 verifiedStart)
-                TryPlace(verifiedStart, 0.12f);
+            // Reuse the existing room-wide candidate list before allowing any closer spawn.
+            foreach (var point in approachPoints)
+            {
+                if (_originCrystals.Count >= targetCount) break;
+                Consider(point, 0.12f);
+            }
+            if (_originCrystals.Count < targetCount && _defenseVerifiedSpawnPoint is Vector3 verifiedStart)
+                Consider(verifiedStart, 0.12f);
+
+            if (_originCrystals.Count < targetCount)
+            {
+                // Validate closest-to-threshold points first so the farthest legal point wins.
+                fallback.Sort((a, b) => b.DistanceSquared.CompareTo(a.DistanceSquared));
+                foreach (var candidate in fallback)
+                {
+                    if (_originCrystals.Count >= targetCount) break;
+                    TrySpawn(candidate.Position, candidate.DistanceSquared, useFallback: true);
+                }
+            }
 
             var message = $"[DefenseWave] Wave {settingsManager.Wave + 1}: red crystals {_originCrystals.Count}/{targetCount}.";
             if (_originCrystals.Count < targetCount)
-                Debug.LogWarning(message + " No more points passed room, clearance, spacing and path checks.", this);
+                Debug.LogWarning(message + $" Checked {seen.Count} unique snapped positions; " +
+                                 "no more candidates passed room, clearance, spacing and complete path checks.", this);
             else
                 Debug.Log(message, this);
             return _originCrystals.Count > 0;
+        }
+
+        private static float HorizontalCrystalDistanceSquared(Vector3 point, Vector3 destination)
+        {
+            var delta = point - destination;
+            return delta.x * delta.x + delta.z * delta.z;
         }
 
         private void SpawnDefensePhantos()
@@ -695,9 +806,9 @@ namespace Phantom
                 if (i >= count) break;
                 var instance = _defensePhantoPool[i++];
                 _activePhantos.Add(instance);
-                instance.SpawnForDefense(crystal, phantoHealthMultiplier,
+                instance.SpawnForDefense(crystal, phantoHealthMultiplier, settingsManager.gameplaySettings.CurrentDefenseBalance,
                     _waveChangeManager != null ? _waveChangeManager.PhantoAppearancePrefab : null);
-                instance.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: true);
+                instance.CombatEnemy.BeginScoredSpawn(this, _scoreWriter, flying: true);
             }
             Debug.Log($"[DefenseWave] Wave {settingsManager.Wave + 1}: Phanto {_activePhantos.Count}/{_originCrystals.Count}.");
         }
@@ -705,8 +816,11 @@ namespace Phantom
         private IEnumerator SpawnTimedPhantoms()
         {
             var settings = settingsManager.gameplaySettings.CurrentPhantomSetting;
-            var interval = settings.SpawnRate > 0f ? settings.SpawnRate : fallbackPhantomSpawnInterval;
-            var maxAlive = settings.Quantity > 0 ? settings.Quantity : fallbackPhantomMaxAlive;
+            var balance = settingsManager.gameplaySettings.CurrentDefenseBalance;
+            var interval = balance?.groundSpawnInterval ??
+                (settings.SpawnRate > 0f ? settings.SpawnRate : fallbackPhantomSpawnInterval);
+            var maxAlive = balance?.groundMaxAlive ??
+                (settings.Quantity > 0 ? settings.Quantity : fallbackPhantomMaxAlive);
             var wait = new WaitForSeconds(Mathf.Max(0.02f, interval));
             Debug.Log($"[DefenseWave] Wave {settingsManager.Wave + 1}: Phantom interval {interval}s, cap {maxAlive}.");
             while (DefenseCombatActive)
@@ -799,13 +913,71 @@ namespace Phantom
         private void InitializePhantomPool()
         {
             for (var i = 0; i < _spawnCount; i++)
+                AddPooledPhantom();
+        }
+
+        private void AddPooledPhantom()
+        {
+            var phantom = Instantiate(phantomPrefab, Vector3.zero,
+                Quaternion.AngleAxis(Random.Range(0.0f, 360.0f), Vector3.up));
+            try
             {
-                var phantom = Instantiate(phantomPrefab, Vector3.zero,
-                    Quaternion.AngleAxis(Random.Range(0.0f, 360.0f), Vector3.up));
                 phantom.Initialize(this);
-                _phantoms.Add(phantom);
                 ReturnToPool(phantom);
+                _phantoms.Add(phantom);
             }
+            catch
+            {
+                phantom.gameObject.SetActive(false);
+                Destroy(phantom.gameObject);
+                throw;
+            }
+        }
+
+        private IEnumerator WarmDefensePools()
+        {
+            var poolStarted = Time.realtimeSinceStartupAsDouble;
+            GameSceneLoading.Mark(gameObject.scene, "EnemyPoolWarmupStarted");
+            // Let the placement card present before spawning any pooled objects.
+            yield return null;
+            try
+            {
+                Init();
+            }
+            catch (System.Exception error)
+            {
+                _defensePoolFailed = true;
+                Debug.LogException(error, this);
+            }
+            if (_defensePoolFailed) yield break;
+            yield return null;
+
+            var countInFrame = 0;
+            var batchStarted = Time.realtimeSinceStartupAsDouble;
+            for (var i = 0; i < _spawnCount; i++)
+            {
+                try
+                {
+                    AddPooledPhantom();
+                }
+                catch (System.Exception error)
+                {
+                    _defensePoolFailed = true;
+                    Debug.LogException(error, this);
+                }
+                if (_defensePoolFailed) yield break;
+
+                countInFrame++;
+                if (i + 1 < _spawnCount && (countInFrame >= DefensePoolBatchSize ||
+                    Time.realtimeSinceStartupAsDouble - batchStarted >= DefensePoolFrameBudget))
+                {
+                    yield return null;
+                    countInFrame = 0;
+                    batchStarted = Time.realtimeSinceStartupAsDouble;
+                }
+            }
+            _defensePoolReady = true;
+            GameSceneLoading.Mark(gameObject.scene, "EnemyPoolReady", poolStarted);
         }
 
         private IEnumerator PlaceDefenseCrystal(List<Vector3> approachPoints)
@@ -840,8 +1012,14 @@ namespace Phantom
             Vector3? lastGroundPosition = null;
             // Require a fresh press after leaving the lobby or tutorial.
             yield return null;
+            GameSceneLoading.PlacementReady(gameObject.scene);
             while (true)
             {
+                if (_defensePoolFailed)
+                {
+                    if (previewRoot != null) Destroy(previewRoot);
+                    yield break;
+                }
                 // Read input first, then validate the current aim. Cached positions are display-only.
                 var confirmRequested = OVRInput.GetDown(OVRInput.RawButton.A, OVRInput.Controller.RTouch);
                 var result = EvaluateDefensePosition(hand, floor, floorPlane, approachPoints, path, navigationGeometry,
@@ -871,6 +1049,8 @@ namespace Phantom
                 if (confirmRequested && valid && result.GroundPosition is Vector3 floorPoint &&
                     result.NavPosition is Vector3 navigationTarget && _tableCrystalInstance == null)
                 {
+                    var placementStarted = Time.realtimeSinceStartupAsDouble;
+                    GameSceneLoading.PlacementConfirmed(gameObject.scene);
                     var position = floorPoint + Vector3.up * crystalHeightOffset;
                     previewRoot.SetActive(false);
                     Destroy(previewRoot);
@@ -890,6 +1070,8 @@ namespace Phantom
                     }
                     maximumHealth = Mathf.Max(1f, maximumHealth);
                     _defenseHealth = maximumHealth;
+                    GameSceneLoading.Mark(gameObject.scene, "DefenseCrystalReady", placementStarted);
+                    var hudStarted = Time.realtimeSinceStartupAsDouble;
                     _frontHudText = prompt;
                     FrontUiDepth.PlaceHeadChild(_defenseCanvas.transform, OriginalFrontHudDepth,
                         frontHudScale, frontHudVerticalOffset);
@@ -909,6 +1091,7 @@ namespace Phantom
                     _upgradeShop = gameObject.AddComponent<UpgradeShopUI>();
                     _upgradeShop.Initialize(this, defenseFont, FrontUiDepth.Metres, shopVerticalOffset, shopCanvasScale);
                     _upgradeShop.ShopOpenStateChanged += OnShopOpenStateChanged;
+                    GameSceneLoading.Mark(gameObject.scene, "HudAndShopControllerReady", hudStarted);
                     yield break;
                 }
                 yield return null;
@@ -1613,8 +1796,9 @@ namespace Phantom
         private void PositionRightHandHud(Transform head)
         {
             var card = _rightHandHud.transform;
-            card.localPosition = rightHandHudOffset;
-            card.localScale = Vector3.one * rightHandHudScale;
+            var scale = Vector3.one * rightHandHudScale;
+            if (!card.localPosition.Equals(rightHandHudOffset)) card.localPosition = rightHandHudOffset;
+            if (!card.localScale.Equals(scale)) card.localScale = scale;
             var awayFromEye = card.position - head.position;
             var facing = Vector3.Cross(awayFromEye, head.up).sqrMagnitude > 0.0001f
                 ? Quaternion.LookRotation(awayFromEye, head.up)
@@ -1636,8 +1820,10 @@ namespace Phantom
         {
             if (!AcceptsDefenseDamage || target == null || target != DefenseTarget) return;
             var previousHealth = _defenseHealth;
-            _defenseHealth = Mathf.Clamp(_defenseHealth - (fromPhanto ? phantoDamage : phantomDamage),
-                0f, maximumHealth);
+            var balance = settingsManager.gameplaySettings.CurrentDefenseBalance;
+            var damage = fromPhanto ? (balance?.flyingAttackDamage ?? phantoDamage) :
+                (balance?.groundAttackDamage ?? phantomDamage);
+            _defenseHealth = Mathf.Clamp(_defenseHealth - damage, 0f, maximumHealth);
             UpdateRightHandHud();
             RefreshRightHandHudVisibility();
             if (fromPhanto) Debug.Log($"[DefenseCrystal] Phanto hit: {previousHealth} -> {_defenseHealth} HP.", this);
@@ -1709,7 +1895,8 @@ namespace Phantom
                 System.DateTimeOffset.UtcNow, _scoreRuleset);
             if (!Result.HasConsistentScore)
                 Debug.LogError($"[MatchResult] Inconsistent score for {_matchId}: total={Result.TotalScore}, " +
-                               $"available={Result.AvailablePoints}, spent={Result.TotalSpentPoints}, " +
+                               $"initial={Result.InitialPoints}, available={Result.AvailablePoints}, " +
+                               $"spent={Result.TotalSpentPoints}, " +
                                $"kill={Result.KillRewardPoints}, wave={Result.WaveRewardPoints}.", this);
         }
 
@@ -1754,11 +1941,11 @@ namespace Phantom
             {
                 _targetSpawnerCoroutine = StartCoroutine(TargetSpawner());
                 _phantomSpawnerCoroutine = StartCoroutine(PhantomSpawner());
+                SceneBoundsChecker.WorldAligned += OnWorldAligned;
             }
 
             settingsManager.OnWaveAdvance += OnWaveAdvance;
 
-            SceneBoundsChecker.WorldAligned += OnWorldAligned;
         }
 
         private void OnDisable()
@@ -1893,7 +2080,8 @@ namespace Phantom
                 .FirstOrDefault(SceneDataLoader.HasUsableRoom);
             if (UsesDefenseCrystal && CameraRig.Instance != null)
             {
-                var currentRoom = SceneQuery.GetRoomContainingPoint(CameraRig.Instance.CenterEyeAnchor.position);
+                var currentRoom = SceneQuery.GetRoomContainingPoint(CameraRig.Instance.CenterEyeAnchor.position,
+                    gameObject.scene);
                 if (SceneDataLoader.HasUsableRoom(currentRoom) && currentRoom.transform.IsChildOf(sceneRoot))
                     _sceneRoom = currentRoom;
             }
@@ -2395,10 +2583,12 @@ namespace Phantom
 
             _originCrystals.TryDequeue(out var crystal);
 
+            if (UsesDefenseCrystal)
+                phantom.CombatEnemy.DefenseMaxHealth = settingsManager.gameplaySettings.CurrentDefenseBalance?.groundHealth;
             phantom.Respawn(crystal.Position);
             phantom.SetOriginCrystal(crystal);
             if (UsesDefenseCrystal)
-                phantom.GetComponent<Phanto.Enemy>().BeginScoredSpawn(this, _scoreWriter, flying: false);
+                phantom.CombatEnemy.BeginScoredSpawn(this, _scoreWriter, flying: false);
 
             _activePhantoms.Add(phantom);
 

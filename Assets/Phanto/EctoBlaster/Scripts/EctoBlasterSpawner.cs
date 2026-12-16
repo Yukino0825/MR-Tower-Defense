@@ -43,9 +43,11 @@ namespace Phantom.EctoBlaster.Scripts
         [Tooltip("The radius to start blasting the target")]
         [SerializeField]
         private float blastRadius = 0.5f;
-        [SerializeField, Min(0.1f)] private float waveAttackRangeMultiplier = 2f;
 
-        private float WaveAttackRadius => blastRadius * waveAttackRangeMultiplier;
+        [SerializeField, Min(0.1f), Tooltip("Attack and placement preview radius in meters for GameScene turrets.")]
+        private float waveAttackRadius = 3f;
+
+        internal float WaveAttackRadius => Mathf.Max(0.1f, waveAttackRadius);
 
         [Tooltip("The effective size of the blaster radius")]
         [SerializeField]
@@ -94,6 +96,7 @@ namespace Phantom.EctoBlaster.Scripts
         private bool _isVisible;
         private bool _previewSuppressed;
         private bool _wavePreviewShown;
+        private float _displayedWaveAttackRadius;
         private bool _previewValid;
         private float _previewValidSince = -1f;
         private float _lastSurfaceTime = float.NegativeInfinity;
@@ -125,7 +128,9 @@ namespace Phantom.EctoBlaster.Scripts
             {
                 foreach (var previewCollider in _blasterPreview.GetComponentsInChildren<Collider>(true))
                     previewCollider.enabled = false;
-                _rangeIndicator.SetBlasterRangeIndicator(Vector3.one * (WaveAttackRadius * 2f));
+                // The sphere's local diameter is one. Keep its scale in world meters
+                // even when the controller or spawner hierarchy is scaled.
+                _blasterRangeIndicator.transform.SetParent(null, false);
                 yield break;
             }
 
@@ -203,6 +208,8 @@ namespace Phantom.EctoBlaster.Scripts
         {
             if (GameplaySettingsManager.Instance != null)
                 GameplaySettingsManager.Instance.OnNewWave.RemoveListener(OnNewWave);
+            if (_blasterRangeIndicator != null && _blasterRangeIndicator.transform.parent == null)
+                Destroy(_blasterRangeIndicator);
             _placeDownHapticPlayer?.Dispose();
             _pickUpHapticPlayer?.Dispose();
         }
@@ -306,6 +313,13 @@ namespace Phantom.EctoBlaster.Scripts
             _blasterPreview.transform.SetPositionAndRotation(_previewPoint + _previewNormal * 0.015f, rotation);
             _blasterRangeIndicator.transform.SetPositionAndRotation(_previewPoint, rotation);
 
+            var radius = WaveAttackRadius;
+            if (radius != _displayedWaveAttackRadius)
+            {
+                _rangeIndicator.SetBlasterRangeIndicator(Vector3.one * (radius * 2f));
+                _displayedWaveAttackRadius = radius;
+            }
+
             if (!valid)
             {
                 _previewValidSince = -1f;
@@ -338,6 +352,7 @@ namespace Phantom.EctoBlaster.Scripts
             var instance = Instantiate(blasterPrefab, hit.point, Quaternion.FromToRotation(Vector3.up, hit.normal));
             var radar = instance.GetComponent<EctoBlasterRadar>();
             radar.BlastRadius = WaveAttackRadius;
+            radar.WaveRangeSource = this;
             radar.WaveManaged = true;
             instance.SetActive(true);
             if (!manager.TryRegisterWaveTurret(radar))

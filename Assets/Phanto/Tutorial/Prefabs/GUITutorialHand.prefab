@@ -1028,7 +1028,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\n\n<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u53EF\u7784\u6E96\u5C04\u7A0B\u5167\u7684<b>\u5E7B\u5F71</b>\u3002\u6309\u4E0B<i>\u5DE6\u6273\u6A5F</i>\uFF0C\u5373\u53EF\u5728\u623F\u9593\u5167\u653E\u7F6E\u6216\u79FB\u52D5<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u3002"
+  m_text: "<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\n\n<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u53EF\u7784\u6E96\u5C04\u7A0B\u5167\u7684<b>幽影侵略者</b>\u3002\u6309\u4E0B<i>\u5DE6\u6273\u6A5F</i>\uFF0C\u5373\u53EF\u5728\u623F\u9593\u5167\u653E\u7F6E\u6216\u79FB\u52D5<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u3002"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -2086,7 +2086,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u6B61\u8FCE\u56DE\u4F86</b>\n\n\u6E96\u5099\u597D\u518D\u6B21\u5C0D\u6297 <b>Phanto</b> \u4E86\u55CE\uFF1F"
+  m_text: "<b>幽影侵略者</b>\n\n<b>歡迎回來</b>\n\n準備好再次對抗幽影侵略者了嗎？"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -2903,7 +2903,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u4F60\u5DF2\u6E96\u5099\u597D\u5C0D\u6297 Phanto\u3002\n\n<b>\u795D\u4F60\u597D\u904B</b>"
+  m_text: "\u4F60\u5DF2\u6E96\u5099\u597D\u5C0D\u6297 飛行怨靈\u3002\n\n<b>\u795D\u4F60\u597D\u904B</b>"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -3227,7 +3227,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u64CA\u9000\u5E7B\u5F71</b>\n\n\u5C0F\u5FC3\uFF01<b>\u5E7B\u5F71</b>\u6703\u5F9E\u7C89\u7D05\u8272\u6C34\u6676\u8207\u9ECF\u6DB2\u6C34\u7AAA\u4E2D\u51FA\u73FE\u3002\n\n\u4F7F\u7528<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u6216<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u963B\u6B62\u7260\u5011\uFF0C\u4E26<b>\u64CA\u9000\u6240\u6709\u5E7B\u5F71</b>\u3002"
+  m_text: "<b>\u64CA\u9000幽影侵略者</b>\n\n\u5C0F\u5FC3\uFF01<b>幽影侵略者</b>\u6703\u5F9E\u7C89\u7D05\u8272\u6C34\u6676\u8207\u9ECF\u6DB2\u6C34\u7AAA\u4E2D\u51FA\u73FE\u3002\n\n\u4F7F\u7528<b>\u9748\u6DB2\u767C\u5C04\u5668</b>\u6216<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u963B\u6B62\u7260\u5011\uFF0C\u4E26<b>\u64CA\u9000\u6240\u6709幽影侵略者</b>\u3002"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -3415,6 +3415,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   startDelayTime: 1.5
+  welcomeCardArtwork: {fileID: 2800000, guid: 8cbd3fecaa3040bab0a36666f0c28807, type: 3}
+  loadingFont: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   changeDelayTime: 1
   tutorialPages:
   - id: Welcome back
@@ -3559,7 +3561,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Smokies \u751F\u547D\u503C"
+  m_text: "幽影侵略者 \u751F\u547D\u503C"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -3950,7 +3952,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\n\n\u6309\u4E0B<i>\u53F3\u6273\u6A5F</i>\uFF0C\u5F9E<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u5674\u51FA<b>\u9748\u6DB2</b>\uFF0C\u64CA\u9000 <b>Phanto</b> \u4E26\u6E05\u9664\u623F\u9593\u88E1\u7684\u9B3C\u602A\u9ECF\u6DB2\u3002"
+  m_text: "<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\n\n\u6309\u4E0B<i>\u53F3\u6273\u6A5F</i>\uFF0C\u5F9E<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u5674\u51FA<b>\u9748\u6DB2</b>\uFF0C\u64CA\u9000 <b>飛行怨靈</b> \u4E26\u6E05\u9664\u623F\u9593\u88E1\u7684\u9B3C\u602A\u9ECF\u6DB2\u3002"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
@@ -5162,7 +5164,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>\u6E05\u9664\u9ECF\u6DB2</b>\n\n\u5C0F\u5FC3\uFF01<b>Phanto</b>\u6703\u56DB\u8655\u98DB\u884C\uFF0C\u4E26\u5728\u74B0\u5883\u4E2D\u7559\u4E0B\u9B3C\u602A\u9ECF\u6DB2\u3002\n\n\u4F7F\u7528<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u6E05\u7406\u9ECF\u6DB2\u4E26<b>\u64CA\u9000 Phanto</b>\u3002"
+  m_text: "<b>\u6E05\u9664\u9ECF\u6DB2</b>\n\n\u5C0F\u5FC3\uFF01<b>飛行怨靈</b>\u6703\u56DB\u8655\u98DB\u884C\uFF0C\u4E26\u5728\u74B0\u5883\u4E2D\u7559\u4E0B\u9B3C\u602A\u9ECF\u6DB2\u3002\n\n\u4F7F\u7528<b>\u9748\u80FD\u7206\u7834\u5668 3000</b>\u6E05\u7406\u9ECF\u6DB2\u4E26<b>\u64CA\u9000 飛行怨靈</b>\u3002"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}

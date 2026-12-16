@@ -21,6 +21,8 @@ namespace Phantom.Environment.Scripts
     {
         private static Bounds? _currentBounds;
         private static MRUKRoom _currentRoom;
+        private static MRUKRoom _alignedRoom;
+        private static SceneBoundsChecker _boundsOwner;
 
         [SerializeField] private OVRCameraRig cameraRig;
 
@@ -51,7 +53,7 @@ namespace Phantom.Environment.Scripts
         {
             add
             {
-                if (_currentBounds.HasValue) value?.Invoke(_currentRoom, _currentBounds.Value);
+                if (_currentRoom != null && _currentBounds.HasValue) value?.Invoke(_currentRoom, _currentBounds.Value);
 
                 _boundsChanged += value;
             }
@@ -67,12 +69,18 @@ namespace Phantom.Environment.Scripts
         {
             add
             {
-                if (_currentBounds.HasValue) value?.Invoke();
+                if (_alignedRoom != null) value?.Invoke();
 
                 _worldAligned += value;
             }
             remove => _worldAligned -= value;
         }
+
+        internal static bool IsWorldAlignedFor(Transform sceneRoot) =>
+            sceneRoot != null && _alignedRoom != null && _alignedRoom.isActiveAndEnabled &&
+            sceneRoot.gameObject.scene == SceneManager.GetActiveScene() &&
+            _alignedRoom.gameObject.scene == sceneRoot.gameObject.scene &&
+            _alignedRoom.transform.IsChildOf(sceneRoot);
 
         private bool IsFloorAligned
         {
@@ -116,7 +124,8 @@ namespace Phantom.Environment.Scripts
 
         private void OnDestroy()
         {
-            _currentBounds = null;
+            InvalidateBounds();
+            if (_boundsOwner == this) _boundsOwner = null;
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         }
 
@@ -160,18 +169,22 @@ namespace Phantom.Environment.Scripts
 
         private IEnumerator BoundsChangePolling()
         {
-            _currentRoom = null;
             var wait = new WaitForSeconds(0.25f);
             MRUKRoom room = null;
+            var activeScene = SceneManager.GetActiveScene();
+            Scene? requiredScene = activeScene.name == "GameScene" ? activeScene : null;
 
             // wait until room is loaded.
             do
             {
                 yield return null;
-            } while (!SceneQuery.TryGetRoomContainingPoint(cameraRig.centerEyeAnchor.position, out room));
+            } while (!SceneQuery.TryGetRoomContainingPoint(cameraRig.centerEyeAnchor.position, out room, requiredScene));
 
             var timeoutStopwatch = Stopwatch.StartNew();
-            while (room.FloorAnchor == null || room.FloorAnchor.PlaneBoundary2D.Count == 0 || room.WallAnchors.Count == 0)
+            while (room != null && (requiredScene.HasValue ? !SceneDataLoader.HasUsableRoom(room) :
+                       room.FloorAnchors.Count == 0 || room.FloorAnchors[0] == null ||
+                       room.FloorAnchors[0].PlaneBoundary2D is not { Count: > 0 } ||
+                       room.WallAnchors.Count == 0))
             {
                 if (timeoutStopwatch.ElapsedMilliseconds > 3000)
                 {
@@ -185,28 +198,36 @@ namespace Phantom.Environment.Scripts
             _trackingSpaceTransform = cameraRig.trackingSpace;
 
             // MRUKRoom can get destroyed while we're waiting.
-            if (room == null || room.FloorAnchor == null)
+            if (room == null || room.FloorAnchors.Count == 0 || room.FloorAnchors[0] == null ||
+                (requiredScene.HasValue && (!SceneDataLoader.HasUsableRoom(room) ||
+                                            room.gameObject.scene != requiredScene.Value)))
             {
                 CancelBoundsPolling();
                 StartBoundsPolling();
                 yield break;
             }
 
-            _floorPlane = room.FloorAnchor;
+            _floorPlane = room.FloorAnchors[0];
             _floorTransform = _floorPlane.transform;
-
-            if (!axisAlignFloor || IsFloorAligned)
-            {
-                _currentBounds = default;
-                _worldAligned?.Invoke();
-            }
 
             while (enabled)
             {
-                if (axisAlignFloor && !IsFloorAligned) AxisAlignFloor(_floorTransform, _trackingSpaceTransform);
+                if (room == null || _floorPlane == null)
+                {
+                    StartBoundsPolling();
+                    yield break;
+                }
+
+                var needsAlignment = axisAlignFloor && !IsFloorAligned;
+                if (needsAlignment) AxisAlignFloor(_floorTransform, _trackingSpaceTransform);
+                if (_alignedRoom != room || needsAlignment)
+                {
+                    _alignedRoom = room;
+                    _worldAligned?.Invoke();
+                }
 
                 // find the room the user is currently in.
-                var headRoom = SceneQuery.GetRoomContainingPoint(_headTransform.position);
+                var headRoom = SceneQuery.GetRoomContainingPoint(_headTransform.position, requiredScene);
 
                 // if it is not the same as the current room
                 if (headRoom != _currentRoom)
@@ -234,9 +255,11 @@ namespace Phantom.Environment.Scripts
 
         private void StartBoundsPolling()
         {
+            if (!isActiveAndEnabled) return;
             if (_boundsPollingCoroutine != null) StopCoroutine(_boundsPollingCoroutine);
 
-            _currentRoom = null;
+            _boundsOwner = this;
+            InvalidateBounds();
             _boundsPollingCoroutine = StartCoroutine(BoundsChangePolling());
         }
 
@@ -247,6 +270,15 @@ namespace Phantom.Environment.Scripts
                 StopCoroutine(_boundsPollingCoroutine);
                 _boundsPollingCoroutine = null;
             }
+            InvalidateBounds();
+        }
+
+        private void InvalidateBounds()
+        {
+            if (_boundsOwner != this) return;
+            _currentRoom = null;
+            _currentBounds = null;
+            _alignedRoom = null;
         }
 
         /// <summary>
@@ -268,8 +300,6 @@ namespace Phantom.Environment.Scripts
 
             // rotate the tracking space around the origin so forward and Vector3.forward are parallel.
             trackingSpace.RotateAround(Vector3.zero, Vector3.up, angle);
-
-            _worldAligned?.Invoke();
         }
 
         public static bool PointInBounds(Vector3 point)

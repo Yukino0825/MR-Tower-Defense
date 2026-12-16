@@ -140,7 +140,7 @@ MonoBehaviour:
   pitchTransform: {fileID: 1453177902347528930}
   yawTransform: {fileID: 7353280829460070239}
   rotationSpeed: 0.5
-  scanTime: 1
+  scanTime: 0.2
   _fleeTarget: {fileID: 5341828978237426019}
 --- !u!114 &8093398918599485292
 MonoBehaviour:

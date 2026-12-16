@@ -408,7 +408,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u6E96\u5099\u597D\u4E86\u55CE\uFF1FPhanto \u5C31\u8981\u4F86\u4E86\uFF01"
+  m_text: "\u6E96\u5099\u597D\u4E86\u55CE\uFF1F飛行怨靈 \u5C31\u8981\u4F86\u4E86\uFF01"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}
   m_sharedMaterial: {fileID: 253540424380255657, guid: 8a249ca83721ee144888e82e1962d4c4, type: 2}

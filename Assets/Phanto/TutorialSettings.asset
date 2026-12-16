@@ -106,7 +106,7 @@ MonoBehaviour:
   - winCondition: 0
     guiSettings:
       isEnabled: 0
-      WaveTitle: 擊退 Phanto
+      WaveTitle: 擊退飛行怨靈
       WaveObjective: 
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0
@@ -196,7 +196,7 @@ MonoBehaviour:
   - winCondition: 0
     guiSettings:
       isEnabled: 0
-      WaveTitle: 擊退幻影
+      WaveTitle: 擊退幽影侵略者
       WaveObjective: 
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0
@@ -241,7 +241,7 @@ MonoBehaviour:
   - winCondition: 1
     guiSettings:
       isEnabled: 0
-      WaveTitle: 擊退所有幻影
+      WaveTitle: 擊退所有幽影侵略者
       WaveObjective: 
       popupDelayShowTime: 5
       showBackPhantoWaveTime: 0

@@ -21,7 +21,17 @@ internal sealed class ProjectileParticleHits : MonoBehaviour
         if (count == 0) return;
 
         var damageMultiplier = weapon.ProjectileDamageMultiplier;
-        if (phanto != null) phanto.ApplyParticleHits(gameObject, _hits, count, damageMultiplier);
-        else phantom.ApplyParticleHits(gameObject, _hits, count, damageMultiplier);
+        var gameplay = GameplaySettingsManager.Instance?.gameplaySettings;
+        var defenseBalance = gameplay != null && gameplay.CurrentDefenseBalance != null ? gameplay : null;
+        var turret = weapon.IsTurretWeapon;
+        if (phanto != null)
+        {
+            if (defenseBalance != null)
+                damageMultiplier *= defenseBalance.DefensePhantoDamageScale(turret);
+            phanto.ApplyParticleHits(gameObject, _hits, count, damageMultiplier, weapon.LogsProjectileHits);
+        }
+        else
+            phantom.ApplyParticleHits(gameObject, _hits, count, damageMultiplier, weapon.LogsProjectileHits,
+                turret ? null : defenseBalance?.DefensePlayerPhantomHitScale);
     }
 }

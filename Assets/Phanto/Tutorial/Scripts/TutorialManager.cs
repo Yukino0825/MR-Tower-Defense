@@ -8,8 +8,9 @@ using Phanto.Audio.Scripts;
 using Phantom.Environment.Scripts;
 using PhantoUtils;
 using PhantoUtils.VR;
+using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// Shows the game menu after the tutorial scene has loaded its room data.
@@ -34,6 +35,10 @@ public class TutorialManager : MonoBehaviour
     [Header("Welcome card layout")]
     private const float OriginalWelcomeCardDepth = 1.2f;
     [SerializeField, Min(0.1f)] private float welcomeCardScaleMultiplier = 1.8f;
+    [SerializeField] private Texture2D welcomeCardArtwork;
+    [SerializeField] private TMP_FontAsset loadingFont;
+    [SerializeField, Tooltip("Log unscaled GameScene loading milestones and overlapping work.")]
+    private bool logGameSceneLoading;
 
     private TutorialContinueButton _menuButton;
     private Transform _menuCanvas;
@@ -72,11 +77,69 @@ public class TutorialManager : MonoBehaviour
             handFollow.enabled = false;
 
         _menuBaseScale = _menuCanvas.localScale * welcomeCardScaleMultiplier;
+        ApplyWelcomeArtwork();
         MRForegroundUI.Apply(_menuButton.gameObject);
 
         _sceneDataLoader = FindAnyObjectByType<SceneDataLoader>();
         if (_sceneDataLoader != null)
             _sceneDataLoader.NoSceneModelAvailable.AddListener(ReturnForMissingRoom);
+    }
+
+    private void ApplyWelcomeArtwork()
+    {
+        if (welcomeCardArtwork == null) return;
+
+        var card = (RectTransform)_menuButton.transform;
+        var prompt = card.Find("Button")?.GetComponent<TextMeshProUGUI>();
+        if (prompt == null) return;
+        const float footerHeight = 145f;
+        const float footerGap = 12f;
+        const float artworkSlotAspect = 688f / 936f;
+        var width = card.rect.width;
+        var artworkSlotHeight = width / artworkSlotAspect;
+        var textureAspect = (float)welcomeCardArtwork.width / welcomeCardArtwork.height;
+        var artworkWidth = Mathf.Min(width, artworkSlotHeight * textureAspect);
+        var artworkHeight = artworkWidth / textureAspect;
+        card.sizeDelta = new Vector2(width, artworkSlotHeight + footerGap + footerHeight);
+        foreach (var name in new[] { "background", "logo", "Instructions" })
+        {
+            var legacy = card.Find(name);
+            if (legacy != null) legacy.gameObject.SetActive(false);
+        }
+        if (card.TryGetComponent<Mask>(out var mask)) mask.enabled = false;
+        if (card.TryGetComponent<Image>(out var background)) background.enabled = false;
+
+        var artwork = new GameObject("Ghost Welcome Artwork", typeof(RectTransform), typeof(RawImage))
+            .GetComponent<RawImage>();
+        var rect = artwork.rectTransform;
+        rect.SetParent(card, false);
+        rect.SetAsFirstSibling();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, (artworkHeight - artworkSlotHeight) * 0.5f);
+        rect.sizeDelta = new Vector2(artworkWidth, artworkHeight);
+        artwork.texture = welcomeCardArtwork;
+        artwork.raycastTarget = false;
+
+        var footer = new GameObject("Welcome Controls", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        var footerRect = footer.rectTransform;
+        footerRect.SetParent(card, false);
+        footerRect.anchorMin = footerRect.anchorMax = footerRect.pivot = new Vector2(0.5f, 0f);
+        footerRect.anchoredPosition = Vector2.zero;
+        footerRect.sizeDelta = new Vector2(width, footerHeight);
+        footer.color = new Color32(35, 17, 52, 250);
+        footer.raycastTarget = false;
+
+        var promptRect = prompt.rectTransform;
+        promptRect.SetParent(footerRect, false);
+        promptRect.anchorMin = promptRect.anchorMax = promptRect.pivot = new Vector2(0.5f, 0.5f);
+        promptRect.anchoredPosition3D = Vector3.zero;
+        promptRect.sizeDelta = new Vector2(width - 48f, footerHeight - 34f);
+        prompt.text = "按下右扳機開始遊戲\n按下左扳機返回大廳";
+        prompt.fontSize = 32f;
+        prompt.enableAutoSizing = false;
+        prompt.lineSpacing = 8f;
+        prompt.alignment = TextAlignmentOptions.Center;
+        prompt.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private void OnDestroy()
@@ -138,8 +201,10 @@ public class TutorialManager : MonoBehaviour
         if (OVRInput.GetDown(menu.actionButton2, OVRInput.Controller.RTouch) ||
             ApplicationUtils.ReadKeyboardShortcut(ACTION2_KEY))
         {
+            if (!GameSceneLoading.TryBegin(loadingFont, logGameSceneLoading,
+                    "StartInputAccepted")) return;
             BeginTransition(Controller.Right);
-            SceneManager.LoadSceneAsync("GameScene");
+            _menuButton.gameObject.SetActive(false);
         }
         else if (OVRInput.GetDown(menu.actionButton, OVRInput.Controller.LTouch) ||
                  ApplicationUtils.ReadKeyboardShortcut(ACTION_KEY))

@@ -15,6 +15,8 @@ internal sealed class LobbyGameGuide
     private static readonly Color DividerColor = new Color32(69, 71, 75, 255);
 
     private readonly int _waves;
+    private readonly float _preparationSeconds;
+    private readonly float _combatSeconds;
     private readonly int _maxLevel;
     private readonly int _groundReward;
     private readonly int _flyingReward;
@@ -22,10 +24,13 @@ internal sealed class LobbyGameGuide
     private readonly int _healingCost;
     private readonly float _healingAmount;
 
-    internal LobbyGameGuide(int waves, int maxLevel, int groundReward, int flyingReward,
+    internal LobbyGameGuide(int waves, float preparationSeconds, float combatSeconds,
+        int maxLevel, int groundReward, int flyingReward,
         bool healingEnabled, int healingCost, float healingAmount)
     {
         _waves = waves;
+        _preparationSeconds = preparationSeconds;
+        _combatSeconds = combatSeconds;
         _maxLevel = maxLevel;
         _groundReward = groundReward;
         _flyingReward = flyingReward;
@@ -34,21 +39,72 @@ internal sealed class LobbyGameGuide
         _healingAmount = healingAmount;
     }
 
-    private string KillRewards => $"地面 {_groundReward} 點、空中 {_flyingReward} 點";
+    private string WaveTiming => $"每波準備 {_preparationSeconds:0.##} 秒、戰鬥 {_combatSeconds:0.##} 秒";
+    private string KillRewards => $"幽影侵略者 {_groundReward} 點、飛行怨靈 {_flyingReward} 點";
     private string HealQuote => _healingEnabled
         ? $"{_healingCost} 點最多回復 {_healingAmount:0.##} HP"
         : "目前未開放據點回復";
 
-    internal string RoomCardText =>
-        $"<size=30><b>遊戲說明</b></size>\n綠色據點守滿 {_waves} 波即獲勝，HP 歸零即失敗。\n" +
-        "<b>操作</b>\n右手 A：瞄準合法地面放據點；右扳機：射擊\n" +
-        "左手 X：切換砲台放置；左扳機：放置\n" +
-        $"<b>點數與商店</b>\n玩家或砲台擊殺：{KillRewards}。\n" +
-        "守完每波領生存獎勵；準備時按右手 B 開關商店。\n" +
-        "右手光線瞄準、右扳機購買；戰鬥時關閉。\n" +
-        $"武器、砲台皆可升級傷害與射速（最高 Lv.{_maxLevel}）。\n" +
-        $"{HealQuote}；{(_healingEnabled ? "升級與回復跨波保留" : "升級跨波保留")}。\n" +
-        "<b>結算</b>\n勝敗皆有統計及總分榜；消費不減累計總分。";
+    private static readonly Color RoomInk = new Color32(24, 20, 31, 255);
+    private static readonly Color RoomHeadingInk = new Color32(72, 25, 120, 255);
+
+    internal void BuildRoomCard(TMP_Text rules, Texture2D artwork)
+    {
+        var modal = (RectTransform)rules.transform.parent;
+        var logo = modal.Find("logo");
+        if (logo != null) logo.gameObject.SetActive(false);
+
+        // The original rounded modal clips the white backing to the card outline.
+        if (modal.Find("background") is RectTransform backing)
+        {
+            backing.localScale = Vector3.one;
+            backing.anchorMin = Vector2.zero;
+            backing.anchorMax = Vector2.one;
+            backing.offsetMin = Vector2.zero;
+            backing.offsetMax = new Vector2(0f, -398f);
+            if (backing.TryGetComponent<Image>(out var white)) white.color = Color.white;
+        }
+
+        if (artwork != null)
+        {
+            const float artworkWidth = 546f;
+            var artworkHeight = artworkWidth * artwork.height / artwork.width;
+            const float headerCenterY = 231f;
+            var imageRect = MakeRect(modal, "Flying Wraith Header", (modal.rect.width - artworkWidth) * 0.5f,
+                headerCenterY - artworkHeight * 0.5f, artworkWidth, artworkHeight);
+            var image = imageRect.gameObject.AddComponent<RawImage>();
+            image.texture = artwork;
+            image.raycastTarget = false;
+        }
+
+        rules.gameObject.SetActive(false);
+        RoomSection(modal, rules.font, "◆ 敵人介紹",
+            "在空中飛行的怨靈，會發射黏液球\n攻擊據點。", 512f);
+        RoomSection(modal, rules.font, "◆ 行為特性",
+            "速度快、遠程攻擊，\n碰到障礙物時會轉向。", 652f);
+        RoomSection(modal, rules.font, "◆ 弱點提示",
+            "建議優先擊殺，避免被大量\n飛行敵人包圍。", 792f);
+
+        if (modal.Find("button") is not RectTransform hint) return;
+        hint.anchorMin = hint.anchorMax = new Vector2(0.5f, 0f);
+        hint.pivot = new Vector2(0.5f, 0.5f);
+        hint.anchoredPosition3D = new Vector3(0f, 29f, 0f);
+        hint.localScale = Vector3.one;
+        hint.sizeDelta = new Vector2(300f, 42f);
+        hint.SetAsLastSibling();
+        var label = hint.Find("text")?.GetComponent<TMP_Text>();
+        if (label == null) return;
+        label.rectTransform.localScale = Vector3.one;
+        label.rectTransform.anchoredPosition = Vector2.zero;
+    }
+
+    private static void RoomSection(RectTransform parent, TMP_FontAsset font, string heading, string body, float top)
+    {
+        Label(parent, font, heading, heading, 52f, top, 516f, 44f, 30f, RoomHeadingInk,
+            TextAlignmentOptions.MidlineLeft, bold: true);
+        Label(parent, font, heading + "內容", body, 52f, top + 49f, 516f, 77f, 26f,
+            RoomInk, TextAlignmentOptions.TopLeft, wrap: true);
+    }
 
     internal void BuildCover(RectTransform canvas, Texture2D cover, TMP_FontAsset font)
     {
@@ -73,8 +129,8 @@ internal sealed class LobbyGameGuide
 
         Label(panel, font, "Heading", "遊戲說明", 40f, 8f, 1320f, 54f, 36f, Color.white,
             TextAlignmentOptions.Center, bold: true);
-        Label(panel, font, "Objective", $"使用手持武器與自動砲台保護綠色據點，抵禦全部 {_waves} 波攻擊。",
-            40f, 62f, 1320f, 48f, 29f, SecondaryColor, TextAlignmentOptions.Center);
+        Label(panel, font, "Objective", $"使用手持武器與自動砲台保護綠色據點，抵禦全部 {_waves} 波攻擊。\n{WaveTiming}。",
+            40f, 57f, 1320f, 58f, 24f, SecondaryColor, TextAlignmentOptions.Center);
         Paint(MakeRect(panel, "Divider", 40f, 116f, 1320f, 2f), DividerColor);
         Label(panel, font, "Controls Heading", "操作方式", 40f, 129f, 636f, 46f, 31f, HeadingColor,
             TextAlignmentOptions.MidlineLeft, bold: true);
@@ -119,7 +175,8 @@ internal sealed class LobbyGameGuide
     }
 
     private static void Label(Transform parent, TMP_FontAsset font, string name, string text, float x, float y,
-        float width, float height, float size, Color color, TextAlignmentOptions alignment, bool bold = false)
+        float width, float height, float size, Color color, TextAlignmentOptions alignment,
+        bool bold = false, bool wrap = false)
     {
         var label = MakeRect(parent, name, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
         label.font = font;
@@ -128,7 +185,7 @@ internal sealed class LobbyGameGuide
         label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
         label.color = color;
         label.alignment = alignment;
-        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         label.raycastTarget = false;
     }
 }
