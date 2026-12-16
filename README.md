@@ -211,33 +211,173 @@ flowchart LR
 
 ## APK 下載及安裝
 
-### 下載候選版本
+### 1. 下載遊戲 APK
 
-前往 [v1.0.0-rc.2 Release 專屬頁面](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.2)查看候選測試版及其附件。此版本為 Release Candidate，供測試使用，並非正式版；正式版 `v1.0.0` 尚未發布。若頁面提供 APK，檔名為 `Group02.apk`。該儲存庫如設為私人，下載者需先登入具備相應讀取權限的 GitHub 帳號。
+開啟 [MR Tower Defense v1.0.0-rc.2 Release 頁面](https://github.com/115-1-ARVRMR/group-02-mr-tower-defense/releases/tag/v1.0.0-rc.2)，向下捲動至 **Assets** 區域，選擇 **`Group02.apk`** 下載。請下載 APK 檔，不要選擇 **Source code (zip)** 或 **Source code (tar.gz)**；那些是專案原始碼封裝，不能用來安裝遊戲。
 
-### Meta Quest 3S 安裝
+`v1.0.0-rc.2` 是候選測試版（Release Candidate），供驗收及測試使用；正式版 `v1.0.0` 尚未發布。若 GitHub 儲存庫設為私人，請先登入有該儲存庫讀取權限的帳號，否則看不到 Release 內容或 Assets。
 
-1. 在 Meta Horizon 行動應用程式中，選擇已配對的頭戴裝置，進入裝置設定並開啟 **Developer Mode**。
-2. 以 USB-C 資料線連接電腦並戴上頭戴裝置；接受 **USB debugging** 提示，建議選取「Always allow from this computer」。Windows 可能需要安裝 Meta/Oculus ADB USB driver。
-3. 確認 ADB 偵測到裝置：
+### 2. 安裝前準備
+
+請備妥以下項目：
+
+- Meta Quest 3S 頭戴裝置。
+- Windows 電腦。
+- 支援資料傳輸的 USB-C 傳輸線（只有充電功能的線無法連接 ADB）。
+- 已安裝並配對 Quest 3S 的 Meta Horizon 手機應用程式。
+- Android SDK Platform-Tools（內含 ADB，以下提供下載方式）。
+- 已下載的 `Group02.apk`。
+
+**一般玩家只需使用 ADB 安裝 APK，不需要安裝 Unity、Android Studio 或 Android SDK 全套開發環境。**
+
+### 3. 啟用 Meta Quest 開發者模式
+
+開發者模式允許在頭戴裝置上安裝非 Meta Horizon Store 發行的應用程式。依 [Meta 官方裝置測試與開發者模式指南](https://developers.meta.com/vr/documentation/android-apps/enable-developer-mode/)操作：
+
+1. 使用 Meta 帳號登入 [Meta VR Developer Dashboard](https://developers.meta.com/vr/sign-up/)；依帳號頁面要求完成開發者帳號驗證。
+2. 建立或加入開發者組織，並完成 Meta 要求的組織驗證。若手機應用程式要求加入組織，請先完成此步驟。
+3. 在手機開啟 **Meta Horizon** 應用程式，並登入與開發者帳號相符的 Meta 帳號。
+4. 確認 Meta Quest 3S 已與手機應用程式配對。
+5. 點選應用程式中的頭戴裝置圖示，再選擇已配對的 Quest 3S。
+6. 開啟頭戴裝置設定中的 **Developer Mode／開發者模式**，將其切換為開啟。
+7. 若系統提示或設定未立即生效，請依畫面指示重新啟動頭戴裝置，再回到手機應用程式確認開發者模式狀態。
+
+Meta Horizon 應用程式及頭戴裝置的選單名稱可能因應用程式或 Horizon OS 版本而略有不同；請尋找頭戴裝置設定中的 Developer Mode。Meta 官方亦要求開發者帳號完成驗證，並加入已驗證的開發者組織。
+
+### 4. 下載及設定 ADB
+
+ADB 是電腦用來辨識頭戴裝置及安裝 APK 的命令列工具。一般玩家使用方法 A 即可；已安裝 Unity 的開發者可使用方法 B。
+
+#### 方法 A：一般玩家（推薦）
+
+1. 從 [Android Developers 官方網站下載 Windows 版 SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)。下載的是 ZIP 壓縮檔，不需要安裝 Unity。
+2. 在檔案總管中建立資料夾 `C:\platform-tools`，將下載 ZIP 內的檔案解壓縮至該資料夾。確認 `adb.exe` 位於 `C:\platform-tools\adb.exe`，而不是多出一層巢狀資料夾。
+3. 在檔案總管開啟 `C:\platform-tools`：
+   - Windows 11：在資料夾空白處按右鍵，選擇 **在終端機中開啟**；若開啟的是命令提示字元，從下拉選單切換至 PowerShell。
+   - 或點選檔案總管的網址列，輸入 `powershell` 後按 Enter，即會在該資料夾開啟 PowerShell。
+4. 輸入以下指令確認 ADB 可執行：
 
    ```powershell
-   adb devices
+   .\adb.exe version
    ```
 
-   裝置狀態應顯示為 `device`。
+   若顯示 Android Debug Bridge 版本資訊，即表示可繼續。
 
-4. 在 APK 所在目錄安裝或覆蓋同套件的版本：
+#### 方法 B：已安裝 Unity 的開發者
+
+Unity 的 **Android Build Support** 通常會附帶 Android SDK Platform-Tools。`adb.exe` 常見位置如下；若 Unity 安裝在其他磁碟或自訂目錄，請將路徑開頭換成實際 Unity Editor 安裝路徑：
+
+```text
+<Unity Editor 安裝路徑>\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe
+```
+
+以下 PowerShell 範例適用於 Unity Hub 安裝在預設位置的情況：
+
+```powershell
+$adb = "C:\Program Files\Unity\Hub\Editor\6000.6.5f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
+& $adb version
+```
+
+如果路徑不存在，請在 Unity Hub 對應 Editor 的安裝位置尋找 `Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe`。之後可使用 `& $adb devices`、`& $adb install -r "C:\完整路徑\Group02.apk"` 執行後續指令。
+
+### 5. 連接 Meta Quest 3S
+
+1. 開啟 Quest 3S，並使用 USB-C 資料線連接 Windows 電腦。
+2. 戴上頭戴裝置；首次連接時，畫面會詢問是否允許這部電腦進行 USB 偵錯。
+3. 選取 **Always allow from this computer／一律允許這部電腦**（可選），再按 **Allow／允許**。
+4. 在 `C:\platform-tools` 的 PowerShell 視窗執行：
 
    ```powershell
-   adb install -r .\Group02.apk
+   .\adb.exe devices
    ```
 
-5. 戴上 Quest 3S，從應用程式庫的 **Unknown Sources／未知來源**（或開發者應用程式區）啟動應用程式。
+正常輸出會在裝置序號後顯示 `device`：
 
-初次遊玩前，請先在頭戴裝置設定正確的地板高度及空間設定，再於目前遊玩場地完成房間掃描。初次空間權限及 MRUK 房間資料讀取需在頭戴裝置上操作。
+```text
+List of devices attached
+XXXXXXXXXXXX    device
+```
 
-安裝指引參考 [Meta 開發者模式設定](https://developers.meta.com/vr/documentation/android-apps/enable-developer-mode/) 與 [Meta Android Debug Bridge 說明](https://developers.meta.com/vr/documentation/unity/ts-adb/)；命令列安裝與更新可使用上述 `adb install -r`。
+狀態含義：
+
+| ADB 顯示 | 意義與處理方式 |
+|---|---|
+| `device` | 連線及 USB 偵錯授權正常，可以安裝。 |
+| `unauthorized` | 頭戴裝置尚未允許這部電腦。戴上裝置查看授權提示並按允許；若沒有提示，拔除再接上 USB 線後重試。 |
+| `offline` | ADB 尚未與裝置建立可用連線。重新插拔資料線、確認頭戴裝置已開機並解鎖，再執行 `.\adb.exe devices`。 |
+| 清單沒有裝置 | 確認使用資料傳輸線、換 USB 埠、開啟 Developer Mode，並在 Windows 裝置管理員檢查 USB 驅動程式。必要時依 [Meta 官方 Windows 裝置設定指南](https://developers.meta.com/vr/documentation/native/android/mobile-device-setup/)安裝 ADB USB 驅動程式。 |
+
+### 6. 安裝 APK
+
+1. 將下載的 `Group02.apk` 複製到 `C:\platform-tools`。
+2. 在該資料夾開啟 PowerShell（方法見上方 ADB 設定）。
+3. 執行安裝指令：
+
+   ```powershell
+   .\adb.exe install -r ".\Group02.apk"
+   ```
+
+4. 安裝成功時會看到類似以下訊息：
+
+   ```text
+   Performing Streamed Install
+   Success
+   ```
+
+`-r` 表示覆蓋安裝。當 APK 套件名稱相同且簽署相容時，可更新既有應用程式並保留應用程式資料。若簽署不相容，請先確認取得正確的更新 APK；解除安裝舊版可能會刪除排行榜及其他本機遊戲資料，不應作為一般更新步驟。
+
+### 7. 確認安裝版本
+
+在同一個 PowerShell 視窗執行：
+
+```powershell
+.\adb.exe shell dumpsys package com.Samples.Phanto | Select-String "versionCode|versionName"
+```
+
+`v1.0.0-rc.2` 預期顯示：
+
+```text
+versionCode=7
+versionName=1.0.0
+```
+
+### 8. 啟動遊戲
+
+**從頭戴裝置啟動：**戴上 Quest 3S，開啟應用程式庫（Library），進入 **Unknown Sources／未知來源**或開發者應用程式區，找到 **MR Tower Defense** 並啟動。自行安裝的應用程式通常不會出現在一般商店應用程式列表；若找不到，先確認 ADB 安裝有顯示 `Success`，再重新開啟應用程式庫。
+
+**使用 ADB 啟動：**在 `C:\platform-tools` 的 PowerShell 執行：
+
+```powershell
+.\adb.exe shell monkey -p com.Samples.Phanto -c android.intent.category.LAUNCHER 1
+```
+
+### 9. 首次遊玩前的空間設定
+
+- 清出安全的遊玩區域，移開可能碰撞的家具、寵物及其他障礙物；遊玩時留意周遭實體環境。
+- 在 Quest 3S 空間設定中正確設定地板高度。
+- 完成空間設定及目前房間的掃描；更換場地後，請重新檢查或掃描目前房間。
+- 遊戲首次要求空間資料存取時，請選擇允許。
+- 依照遊戲中的繁體中文狀態提示完成房間確認；空間掃描完成後，按右扳機確認房間。
+- 若掃描或房間讀取失敗，依照畫面提示重新掃描或重試讀取。
+- 載入房間網格及導航資料需要時間，請留意繁體中文載入狀態提示，等待遊戲開放據點放置。
+
+### 10. 常見問題與排除方式
+
+| 問題 | 建議處理方式 |
+|---|---|
+| PowerShell 顯示找不到 `adb` 指令 | 若使用方法 A，先切換至 `C:\platform-tools`，並使用 `.\adb.exe`（命令前需加上點與反斜線）。若使用 Unity 版 ADB，改用 `& $adb` 加上完整路徑。 |
+| ADB 無法偵測 Quest 3S | 確認頭戴裝置已開機、Developer Mode 已開啟，改用支援資料傳輸的 USB-C 線或其他 USB 埠；必要時安裝 Meta USB 驅動程式。 |
+| 裝置顯示 `unauthorized` | 戴上頭戴裝置並接受 USB 偵錯授權；若沒有提示，拔插 USB 線後再執行 `.\adb.exe devices`。 |
+| 裝置顯示 `offline` | 重新插拔 USB 線，確認頭戴裝置已開機，等待數秒後重試 `.\adb.exe devices`。 |
+| 找不到 `Group02.apk` | 確認已在 rc.2 Release 頁面的 Assets 區下載 APK，而非 Source code 壓縮檔；在 PowerShell 執行 `Get-ChildItem .\Group02.apk` 確認檔案位於目前資料夾。 |
+| APK 安裝失敗 | 確認檔案下載完整、裝置顯示 `device`，並查看 ADB 顯示的 `INSTALL_FAILED_...` 錯誤。重新從 Release 下載 APK 後再試。 |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 裝置上的同套件應用程式與新 APK 簽署不同。先確認取得正式相同簽署來源的更新包；若必須解除安裝舊版，應先接受本機排行榜與遊戲資料可能遺失。 |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | 裝置現有版本的 Android Version Code 高於 APK。請取得較新的相容版本；解除安裝舊版可能清除本機資料，不建議為一般更新而解除安裝。 |
+| 安裝成功但找不到遊戲 | 到 Library 的 Unknown Sources／開發者應用程式區尋找；此分類可能在首次側載應用程式安裝後才出現。也可用上方 ADB 啟動指令確認。 |
+| 空間掃描無法完成 | 確認房間已完成 Quest 空間設定、遊戲獲得空間資料權限，並依畫面提示重新掃描或重試讀取。必要時返回大廳再開始空間設定。 |
+| 遊戲場景載入時間較長 | 等待中文載入狀態提示完成；房間網格及 NavMesh 準備期間不需重複啟動遊戲或反覆按確認鍵。 |
+
+更多裝置連線與安裝說明可參考 [Meta 官方 ADB 指南](https://developers.meta.com/vr/documentation/unity/ts-adb/)及 [Android SDK Platform-Tools 官方下載頁](https://developer.android.com/tools/releases/platform-tools)。
 
 ## 開發環境與專案啟動
 
